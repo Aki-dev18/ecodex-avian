@@ -25,6 +25,8 @@ CREATE TABLE Sightings (
     confidence_score DECIMAL(5,2),
     latitude DECIMAL(10,8) NOT NULL,
     longitude DECIMAL(11,8) NOT NULL,
+    city VARCHAR(100),
+    state VARCHAR(100),
     observed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (user_id) REFERENCES Users(user_id) ON DELETE CASCADE,
     FOREIGN KEY (species_id) REFERENCES Species(species_id)
