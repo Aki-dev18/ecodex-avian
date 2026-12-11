@@ -138,7 +138,7 @@ function MapView() {
         style={{
           position: 'fixed',
           right: '24px',
-          bottom: isMapOpen ? 'calc(100vh - 88px)' : '24px',
+          bottom: isMapOpen ? 'calc(100dvh - 88px)' : '24px',
           width: '64px',
           height: '64px',
           borderRadius: '50%',
