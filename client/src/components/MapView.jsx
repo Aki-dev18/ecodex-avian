@@ -1,17 +1,20 @@
+//import react hooks and leaflet library
 import { useState, useRef, useEffect, useMemo } from 'react';
 import L from 'leaflet';
 
-const DEFAULT_CENTER = [4.7706, 100.9415]; // Fallback if GPS is blocked
+//set fallback coordinates if gps is blocked and base api path
+const DEFAULT_CENTER = [4.7706, 100.9415];
 const API_BASE_URL = '';
 
 function MapView() {
+  //track map overlay, bottom drawer height, and user gps states
   const [isMapOpen, setIsMapOpen] = useState(false);
-  const [drawerHeight, setDrawerHeight] = useState(240); // Default height in px
+  const [drawerHeight, setDrawerHeight] = useState(240);
   const [isDragging, setIsDragging] = useState(false);
   const [userCoords, setUserCoords] = useState(null);
   const [locating, setLocating] = useState(false);
 
-  // Live MySQL Sightings & Accordion state
+  //track fetched sightings, loading/error states, and accordion selections
   const [sightings, setSightings] = useState([]);
   const [loadingSightings, setLoadingSightings] = useState(false);
   const [fetchError, setFetchError] = useState(null);
@@ -19,6 +22,7 @@ function MapView() {
   const [expandedCities, setExpandedCities] = useState({ 'Penang-Gelugor': true });
   const [selectedSighting, setSelectedSighting] = useState(null);
 
+  //store mutable references for drag tracking, map instance, markers, and gps watcher
   const dragStartY = useRef(0);
   const dragStartHeight = useRef(240);
   const mapContainerRef = useRef(null);
@@ -28,14 +32,16 @@ function MapView() {
   const watchIdRef = useRef(null);
   const hasInitialCenterRef = useRef(false);
 
-  // Fetch real sightings from Express + MySQL whenever the map opens
+  //fetch sightings from backend whenever map overlay opens
   useEffect(() => {
     if (!isMapOpen) return;
 
+    //prevent state updates if map closes before fetch finishes
     let isCancelled = false;
     setLoadingSightings(true);
     setFetchError(null);
 
+    //request sightings list via vite /api proxy
     fetch(`${API_BASE_URL}/api/sightings`)
       .then((res) => {
         if (!res.ok) throw new Error(`Server responded with ${res.status}`);
@@ -43,22 +49,25 @@ function MapView() {
       })
       .then((data) => {
         if (isCancelled) return;
+        //save fetched rows into state
         setSightings(data);
         setLoadingSightings(false);
       })
       .catch((err) => {
         if (isCancelled) return;
+        //display error message if backend is unreachable
         console.error('Failed to fetch sightings:', err);
         setFetchError('Could not load sightings. Make sure server/index.js is running.');
         setLoadingSightings(false);
       });
 
+    //cancel pending update when effect cleans up
     return () => {
       isCancelled = true;
     };
   }, [isMapOpen]);
 
-  // Group flat SQL rows into { [state]: { [city]: [sighting, ...] } }
+  //group flat sightings array by state and city for accordion list
   const groupedLocations = useMemo(() => {
     const groups = {};
     sightings.forEach((item) => {
@@ -71,7 +80,7 @@ function MapView() {
     return groups;
   }, [sightings]);
 
-  // Custom pushpin icon matching your Canva design
+  //create custom html marker icon for user location
   const createPinIcon = () =>
     L.divIcon({
       className: 'custom-user-pin',
@@ -85,7 +94,7 @@ function MapView() {
       iconAnchor: [12, 36],
     });
 
-  // Distinct green/gold bird marker icon (rendered ONLY when a record is selected)
+  //create custom html marker icon for selected bird sighting
   const createBirdPinIcon = () =>
     L.divIcon({
       className: 'custom-bird-pin',
@@ -102,16 +111,18 @@ function MapView() {
       popupAnchor: [0, -38],
     });
 
-  // Update pin position; only move camera if explicitly requested (initial open or recenter click)
+  //move user pin on map and optionally center camera
   const updatePinPosition = (mapInstance, coords, shouldCenter = false, animate = true) => {
     if (!mapInstance) return;
 
+    //create marker if missing or update coordinates if already placed
     if (!userMarkerRef.current) {
       userMarkerRef.current = L.marker(coords, { icon: createPinIcon() }).addTo(mapInstance);
     } else {
       userMarkerRef.current.setLatLng(coords);
     }
 
+    //pan camera smoothly or jump directly when centering is requested
     if (shouldCenter) {
       if (animate) {
         mapInstance.flyTo(coords, 16, { duration: 0.8 });
@@ -121,11 +132,12 @@ function MapView() {
     }
   };
 
-  // Render or clear the single on-demand bird sighting pin
+  //render or remove bird pin whenever selected sighting changes
   useEffect(() => {
     const map = mapInstanceRef.current;
     if (!map) return;
 
+    //remove existing bird pin before placing a new one
     if (birdMarkerRef.current) {
       birdMarkerRef.current.remove();
       birdMarkerRef.current = null;
@@ -133,6 +145,7 @@ function MapView() {
 
     if (!selectedSighting) return;
 
+    //place new bird marker with info popup and fly to location
     const coords = [Number(selectedSighting.latitude), Number(selectedSighting.longitude)];
     const marker = L.marker(coords, { icon: createBirdPinIcon() }).addTo(map);
 
@@ -155,11 +168,12 @@ function MapView() {
     map.flyTo(coords, 16, { duration: 0.8 });
   }, [selectedSighting, isMapOpen]);
 
-  // Manual recenter button handler
+  //recenter map on user gps position when button is clicked
   const handleRecenter = () => {
     const map = mapInstanceRef.current;
     if (!map) return;
 
+    //fly immediately to last known coordinates while requesting fresh gps
     if (userCoords) {
       updatePinPosition(map, userCoords, true, true);
     }
@@ -178,18 +192,20 @@ function MapView() {
     );
   };
 
-  // Initialize Leaflet map and continuous live GPS watcher when overlay opens
+  //initialize leaflet map and start live gps tracking when overlay opens
   useEffect(() => {
     if (!isMapOpen || !mapContainerRef.current || mapInstanceRef.current) return;
 
     hasInitialCenterRef.current = false;
 
+    //create map instance centered on user or fallback coordinates
     const map = L.map(mapContainerRef.current, {
       center: userCoords || DEFAULT_CENTER,
       zoom: 16,
-      zoomControl: true, // Built-in + and - zoom buttons
+      zoomControl: true,
     });
 
+    //load esri street map tiles
     L.tileLayer(
       'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
       {
@@ -199,12 +215,13 @@ function MapView() {
     ).addTo(map);
 
     mapInstanceRef.current = map;
+    //recalculate map dimensions after overlay renders
     setTimeout(() => map.invalidateSize(), 150);
 
-    // Place initial pin immediately so it's never missing even if storm delays GPS
+    //place initial user pin immediately using known or fallback location
     updatePinPosition(map, userCoords || DEFAULT_CENTER, true, false);
 
-    // Continuously watch user movement while the map is open
+    //watch live gps position continuously while map stays open
     if (navigator.geolocation) {
       setLocating(true);
       watchIdRef.current = navigator.geolocation.watchPosition(
@@ -213,7 +230,7 @@ function MapView() {
           setUserCoords(coords);
           setLocating(false);
 
-          // Center camera on the first live GPS fix, then let the pin glide freely as user walks
+          //center camera only on first gps fix so user can pan freely afterward
           const shouldCenter = !hasInitialCenterRef.current;
           hasInitialCenterRef.current = true;
           updatePinPosition(map, coords, shouldCenter, true);
@@ -228,6 +245,7 @@ function MapView() {
       );
     }
 
+    //stop gps watcher and destroy map instance when overlay closes
     return () => {
       if (watchIdRef.current !== null) {
         navigator.geolocation.clearWatch(watchIdRef.current);
@@ -240,16 +258,17 @@ function MapView() {
     };
   }, [isMapOpen]);
 
+  //resize bottom drawer vertically when handle bar is dragged
   const handlePointerDown = (e) => {
     setIsDragging(true);
     dragStartY.current = e.clientY;
     dragStartHeight.current = drawerHeight;
 
+    //calculate clamped drawer height as pointer moves
     const handlePointerMove = (moveEvent) => {
-      // Moving mouse UP decreases clientY, which INCREASES drawer height
       const deltaY = dragStartY.current - moveEvent.clientY;
       const maxHeight = window.innerHeight * 0.8;
-      const minHeight = 48; // Keeps the green pill bar visible at the bottom
+      const minHeight = 48;
 
       const newHeight = Math.min(
         maxHeight,
@@ -258,6 +277,7 @@ function MapView() {
       setDrawerHeight(newHeight);
     };
 
+    //clean up window pointer listeners when drag ends
     const handlePointerUp = () => {
       setIsDragging(false);
       window.removeEventListener('pointermove', handlePointerMove);
@@ -268,23 +288,24 @@ function MapView() {
     window.addEventListener('pointerup', handlePointerUp);
   };
 
+  //toggle state accordion open or closed
   const toggleState = (stateName) => {
     setExpandedStates((prev) => ({ ...prev, [stateName]: !prev[stateName] }));
   };
 
+  //toggle city accordion open or closed
   const toggleCity = (stateName, cityName) => {
     const key = `${stateName}-${cityName}`;
     setExpandedCities((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
+  //select or deselect sighting record and lower drawer to reveal pin
   const handleSelectSighting = (sighting) => {
     if (selectedSighting?.sighting_id === sighting.sighting_id) {
-      // Tapping the same record again clears the pin
       setSelectedSighting(null);
       return;
     }
     setSelectedSighting(sighting);
-    // Lower drawer slightly so the user can clearly see the dropped bird pin on the map
     if (drawerHeight > 220) {
       setDrawerHeight(180);
     }
@@ -292,7 +313,7 @@ function MapView() {
 
   return (
     <>
-      {/* Full-Screen Map Overlay */}
+      {/*render fullscreen map overlay when open*/}
       {isMapOpen && (
         <div
           style={{
@@ -302,7 +323,7 @@ function MapView() {
             zIndex: 100,
           }}
         >
-          {/* Fullscreen Interactive Leaflet Map Canvas */}
+          {/*mount leaflet map container*/}
           <div
             ref={mapContainerRef}
             style={{
@@ -311,7 +332,7 @@ function MapView() {
             }}
           />
 
-          {/* Draggable Bottom Sheet Drawer */}
+          {/*render draggable bottom sheet drawer*/}
           <div
             style={{
               position: 'fixed',
@@ -328,7 +349,7 @@ function MapView() {
               zIndex: 1000,
             }}
           >
-            {/* Light-Green Drag Handle Bar (Matches your Canva mockup) */}
+            {/*render drag handle bar*/}
             <div
               onPointerDown={handlePointerDown}
               style={{
@@ -343,7 +364,7 @@ function MapView() {
               }}
               title="Drag up or down"
             >
-              {/* White Pill Handle */}
+              {/*render white pill indicator*/}
               <div
                 style={{
                   width: '120px',
@@ -354,7 +375,7 @@ function MapView() {
               />
             </div>
 
-            {/* Scrollable State -> City -> Sightings Accordion List */}
+            {/*render scrollable sightings list container*/}
             <div
               style={{
                 flex: 1,
@@ -365,7 +386,7 @@ function MapView() {
                 gap: '10px',
               }}
             >
-              {/* Header row with optional Clear Pin button */}
+              {/*display total count and clear pin button when sighting is active*/}
               <div
                 style={{
                   display: 'flex',
@@ -396,12 +417,14 @@ function MapView() {
                 )}
               </div>
 
+              {/*display loading message while fetching*/}
               {loadingSightings && (
                 <div style={{ textAlign: 'center', color: '#475569', fontSize: '13px', padding: '12px' }}>
                   Loading sightings from MySQL...
                 </div>
               )}
 
+              {/*display error banner if fetch fails*/}
               {fetchError && (
                 <div
                   style={{
@@ -416,12 +439,14 @@ function MapView() {
                 </div>
               )}
 
+              {/*display empty state when no records exist*/}
               {!loadingSightings && !fetchError && sightings.length === 0 && (
                 <div style={{ textAlign: 'center', color: '#475569', fontSize: '13px', padding: '12px' }}>
                   No bird sightings recorded yet.
                 </div>
               )}
 
+              {/*render collapsible state groups*/}
               {Object.entries(groupedLocations).map(([stateName, cities]) => {
                 const isStateOpen = !!expandedStates[stateName];
                 const stateCount = Object.values(cities).reduce(
@@ -438,7 +463,7 @@ function MapView() {
                       boxShadow: '0 2px 6px rgba(0,0,0,0.08)',
                     }}
                   >
-                    {/* Dark-Green State Accordion Header */}
+                    {/*render state header button*/}
                     <button
                       onClick={() => toggleState(stateName)}
                       style={{
@@ -462,7 +487,7 @@ function MapView() {
                       </span>
                     </button>
 
-                    {/* Cities inside State */}
+                    {/*render city subgroups when state is expanded*/}
                     {isStateOpen && (
                       <div
                         style={{
@@ -486,7 +511,7 @@ function MapView() {
                                 backgroundColor: '#ffffff',
                               }}
                             >
-                              {/* City Sub-Header */}
+                              {/*render city header button*/}
                               <button
                                 onClick={() => toggleCity(stateName, cityName)}
                                 style={{
@@ -509,7 +534,7 @@ function MapView() {
                                 </span>
                               </button>
 
-                              {/* Individual Bird Sighting Records */}
+                              {/*render sighting rows when city is expanded*/}
                               {isCityOpen && (
                                 <div
                                   style={{
@@ -589,7 +614,7 @@ function MapView() {
         </div>
       )}
 
-      {/* Morphing Compass Button: Bottom-Right (closed) -> Top-Right (open) */}
+      {/*render floating compass toggle button*/}
       <button
         onClick={() => setIsMapOpen(!isMapOpen)}
         aria-label="Toggle Map"
@@ -617,7 +642,7 @@ function MapView() {
         🧭
       </button>
 
-      {/* Light-Green Recenter Pin Button (Directly underneath the compass when open) */}
+      {/*render floating gps recenter button when map is open*/}
       {isMapOpen && (
         <button
           onClick={handleRecenter}
@@ -651,4 +676,5 @@ function MapView() {
   );
 }
 
+//export mapview component as default
 export default MapView;
