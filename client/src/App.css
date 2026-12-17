@@ -182,3 +182,105 @@
     border-right-color: var(--border);
   }
 }
+
+.dex-button {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid #4b5563;
+  background: #1f2937;
+  cursor: pointer;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.dex-button:hover {
+  transform: scale(1.06);
+  border-color: #9ca3af;
+}
+
+.dex-button-image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover; /* fills the circle cleanly without stretching */
+}
+
+.dex-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.65);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+  padding: 16px;
+}
+
+.dex-modal-card {
+  background: #111827;
+  color: #f3f4f6;
+  border: 1px solid #374151;
+  border-radius: 10px;
+  width: 100%;
+  max-width: 640px;
+  max-height: 80vh;
+  overflow-y: auto;
+  padding: 18px 20px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  text-align: left;
+}
+
+.dex-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid #374151;
+  padding-bottom: 10px;
+  margin-bottom: 14px;
+}
+
+.dex-modal-header h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.dex-close-button {
+  background: transparent;
+  border: none;
+  color: #9ca3af;
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.dex-close-button:hover {
+  color: #ffffff;
+}
+
+.dex-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.dex-card {
+  border: 1px solid #374151;
+  border-radius: 8px;
+  padding: 10px;
+  background: #1f2937;
+  font-size: 13px;
+}
+
+.dex-card.locked {
+  opacity: 0.55;
+  border-style: dashed;
+}
