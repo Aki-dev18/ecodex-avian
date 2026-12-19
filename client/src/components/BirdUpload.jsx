@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 
 export default function BirdUpload() {
   const [file, setFile] = useState(null);
@@ -9,14 +9,8 @@ export default function BirdUpload() {
   const [status, setStatus] = useState('');
   const [predictions, setPredictions] = useState([]);
 
-  const handleFileChange = (e) => {
-    const selected = e.target.files[0];
-    if (!selected) return;
-    setFile(selected);
-    setPreview(URL.createObjectURL(selected));
-    setPredictions([]);
-    setStatus('');
-  };
+  const cameraInputRef = useRef(null);
+  const galleryInputRef = useRef(null);
 
   const handleGetLocation = () => {
     if (!navigator.geolocation) {
@@ -38,10 +32,25 @@ export default function BirdUpload() {
     );
   };
 
+  const handleFileChange = (e) => {
+    const selected = e.target.files[0];
+    if (!selected) return;
+
+    setFile(selected);
+    setPreview(URL.createObjectURL(selected));
+    setPredictions([]);
+    setStatus('');
+
+    // Auto-capture GPS when a user snaps/picks a photo if not already set
+    if (!latitude || !longitude) {
+      handleGetLocation();
+    }
+  };
+
   const handleUpload = async (e) => {
     e.preventDefault();
     if (!file) {
-      setStatus('Please select a bird photo first.');
+      setStatus('Please take or select a bird photo first.');
       return;
     }
     if (!latitude || !longitude) {
@@ -76,12 +85,34 @@ export default function BirdUpload() {
   };
 
   return (
-    <form onSubmit={handleUpload} style={{ padding: '24px' }}>
+    <form onSubmit={handleUpload} style={{ padding: '24px', maxWidth: '480px', margin: '0 auto' }}>
       <h2>Identify a Bird</h2>
 
-      {/* Photo Picker */}
-      <div>
-        <input type="file" accept="image/*" onChange={handleFileChange} />
+      {/* Hidden inputs: one forces rear camera, one opens gallery/files */}
+      <input
+        ref={cameraInputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        onChange={handleFileChange}
+        style={{ display: 'none' }}
+      />
+      <input
+        ref={galleryInputRef}
+        type="file"
+        accept="image/*"
+        onChange={handleFileChange}
+        style={{ display: 'none' }}
+      />
+
+      {/* Visible Camera & Gallery Buttons */}
+      <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', marginBottom: '12px' }}>
+        <button type="button" onClick={() => cameraInputRef.current.click()}>
+          📷 Take Photo
+        </button>
+        <button type="button" onClick={() => galleryInputRef.current.click()}>
+          🖼️ Choose from Gallery
+        </button>
       </div>
 
       {preview && (
@@ -89,7 +120,7 @@ export default function BirdUpload() {
           <img
             src={preview}
             alt="Selected bird preview"
-            style={{ maxWidth: '300px', marginTop: '12px' }}
+            style={{ maxWidth: '100%', maxHeight: '320px', marginTop: '12px', borderRadius: '8px' }}
           />
         </div>
       )}
@@ -108,6 +139,7 @@ export default function BirdUpload() {
             placeholder="Latitude"
             value={latitude}
             onChange={(e) => setLatitude(e.target.value)}
+            style={{ width: '45%' }}
           />
           <input
             type="number"
@@ -115,6 +147,7 @@ export default function BirdUpload() {
             placeholder="Longitude"
             value={longitude}
             onChange={(e) => setLongitude(e.target.value)}
+            style={{ width: '45%' }}
           />
         </div>
       </div>
