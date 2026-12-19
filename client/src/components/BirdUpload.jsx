@@ -58,7 +58,7 @@ export default function BirdUpload() {
       setStatus('Analyzing photo...');
       setPredictions([]);
 
-      const res = await fetch('http://localhost:5000/api/sightings/identify', {
+      const res = await fetch('/api/sightings/identify', {
         method: 'POST',
         body: formData,
       });

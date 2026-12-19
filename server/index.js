@@ -21,7 +21,7 @@ const storage = multer.diskStorage({
 
 const upload = multer({
   storage,
-  limits: { fileSize: 5 * 1024 * 1024 },
+  limits: { fileSize: 15 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
     if (file.mimetype.startsWith('image/')) {
       cb(null, true);
@@ -42,7 +42,15 @@ app.post('/api/sightings/identify', upload.single('photo'), (req, res) => {
   console.log('Received GPS:', { latitude, longitude });
 
   const scriptPath = path.join(__dirname, '../ml-engine/predict.py');
-  const pythonProcess = spawn('python', [scriptPath, req.file.path]);
+  const pythonPath = process.env.PYTHON_PATH || 'C:\\Users\\usedr\\anaconda3\\python.exe';
+  const pythonProcess = spawn(pythonPath, [scriptPath, req.file.path]);
+
+  pythonProcess.on('error', (err) => {
+    console.error('Failed to start Python:', err);
+    if (!res.headersSent) {
+      res.status(500).json({ error: `Failed to start Python: ${err.message}` });
+    }
+});
 
   let stdoutData = '';
   let stderrData = '';
