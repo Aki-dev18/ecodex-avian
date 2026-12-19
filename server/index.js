@@ -51,7 +51,7 @@ app.post('/api/sightings/identify', upload.single('photo'), (req, res) => {
   console.log('Received GPS:', { latitude, longitude });
 
   const scriptPath = path.join(__dirname, '../ml-engine/predict.py');
-  const pythonPath = process.env.PYTHON_PATH || 'C:\\Users\\usedr\\anaconda3\\python.exe';
+  const pythonPath = process.env.PYTHON_PATH || 'python';
   const pythonProcess = spawn(pythonPath, [scriptPath, req.file.path]);
 
   pythonProcess.on('error', (err) => {
