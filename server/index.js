@@ -1,13 +1,23 @@
+require('dotenv').config();
+
 const express = require('express');
 const cors = require('cors');
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
 const { spawn } = require('child_process');
+const mysql = require('mysql2/promise');
 
 const app = express();
 app.use(cors());
 app.use(express.json());
+
+const db = mysql.createPool({
+  host: process.env.DB_HOST || 'localhost',
+  user: process.env.DB_USER || 'root',
+  password: process.env.DB_PASSWORD || '',
+  database: process.env.DB_NAME || 'ecodex_avian',
+});
 
 const uploadDir = path.join(__dirname, 'uploads');
 if (!fs.existsSync(uploadDir)) {
@@ -31,7 +41,6 @@ const upload = multer({
   },
 });
 
-// POST /api/sightings/identify
 app.post('/api/sightings/identify', upload.single('photo'), (req, res) => {
   if (!req.file) {
     return res.status(400).json({ error: 'No photo uploaded.' });
@@ -50,7 +59,7 @@ app.post('/api/sightings/identify', upload.single('photo'), (req, res) => {
     if (!res.headersSent) {
       res.status(500).json({ error: `Failed to start Python: ${err.message}` });
     }
-});
+  });
 
   let stdoutData = '';
   let stderrData = '';
@@ -74,7 +83,7 @@ app.post('/api/sightings/identify', upload.single('photo'), (req, res) => {
       res.json({
         message: 'Identification complete',
         filename: req.file.filename,
-        location: { latitude, longitude},
+        location: { latitude, longitude },
         predictions,
       });
     } catch (parseErr) {
@@ -82,6 +91,47 @@ app.post('/api/sightings/identify', upload.single('photo'), (req, res) => {
       res.status(500).json({ error: 'Invalid response from ML engine.' });
     }
   });
+});
+
+app.post('/api/sightings', async (req, res) => {
+  const { user_id = 1, species_name, image_path, confidence_score, latitude, longitude } = req.body;
+
+  if (!species_name || !image_path || latitude == null || longitude == null) {
+    return res.status(400).json({ error: 'Missing required sighting fields.' });
+  }
+
+  try {
+    const [existing] = await db.query(
+      'SELECT species_id FROM Species WHERE LOWER(common_name) = LOWER(?)',
+      [species_name]
+    );
+
+    let speciesId;
+    if (existing.length > 0) {
+      speciesId = existing[0].species_id;
+    } else {
+      const [insertSpecies] = await db.query(
+        'INSERT INTO Species (common_name, scientific_name) VALUES (?, ?)',
+        [species_name, 'Pending']
+      );
+      speciesId = insertSpecies.insertId;
+    }
+
+    const [result] = await db.query(
+      `INSERT INTO Sightings (user_id, species_id, image_path, confidence_score, latitude, longitude)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [user_id, speciesId, image_path, confidence_score, latitude, longitude]
+    );
+
+    res.status(201).json({
+      message: 'Sighting saved to database!',
+      sighting_id: result.insertId,
+      species_id: speciesId,
+    });
+  } catch (err) {
+    console.error('Database error:', err);
+    res.status(500).json({ error: 'Failed to save sighting to database.' });
+  }
 });
 
 const PORT = process.env.PORT || 5000;

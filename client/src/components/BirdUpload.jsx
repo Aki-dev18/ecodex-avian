@@ -8,7 +8,8 @@ export default function BirdUpload() {
   const [gpsStatus, setGpsStatus] = useState('');
   const [gpsFailed, setGpsFailed] = useState(false);
   const [status, setStatus] = useState('');
-  const [predictions, setPredictions] = useState([]);
+  const [topMatch, setTopMatch] = useState(null);
+  const [saveStatus, setSaveStatus] = useState('');
 
   const cameraInputRef = useRef(null);
   const galleryInputRef = useRef(null);
@@ -56,10 +57,11 @@ export default function BirdUpload() {
 
     setFile(selected);
     setPreview(URL.createObjectURL(selected));
-    setPredictions([]);
+    setTopMatch(null);
     setStatus('');
+    setSaveStatus('');
 
-    // Reset old coordinates and automatically capture fresh GPS for this photo
+    // Automatically capture fresh GPS for the new photo
     setLatitude('');
     setLongitude('');
     captureGPS().catch(() => {});
@@ -75,7 +77,6 @@ export default function BirdUpload() {
     let lat = latitude;
     let lng = longitude;
 
-    // If GPS is still locking in the background, wait for it automatically
     if (!lat || !lng) {
       try {
         setStatus('Waiting for GPS location...');
@@ -95,8 +96,10 @@ export default function BirdUpload() {
 
     try {
       setStatus('Analyzing photo...');
-      setPredictions([]);
+      setTopMatch(null);
+      setSaveStatus('');
 
+      // 1. Identify the bird
       const res = await fetch('/api/sightings/identify', {
         method: 'POST',
         body: formData,
@@ -105,10 +108,36 @@ export default function BirdUpload() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Identification failed');
 
-      setPredictions(data.predictions || []);
-      setStatus(
-        `Top 3 matches found (Location: ${data.location.latitude}, ${data.location.longitude}):`
-      );
+      const preds = data.predictions || [];
+      if (preds.length === 0) {
+        throw new Error('No bird species could be identified.');
+      }
+
+      // 2. Pick only the single highest-confidence prediction
+      const bestMatch = [...preds].sort((a, b) => b.confidence - a.confidence)[0];
+
+      setTopMatch(bestMatch);
+      setStatus('');
+
+      // 3. Automatically save it to MySQL
+      setSaveStatus('Saving sighting...');
+      const saveRes = await fetch('/api/sightings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          user_id: 1, // Temporary test user until Auth is integrated
+          species_name: bestMatch.species,
+          image_path: `uploads/${data.filename}`,
+          confidence_score: bestMatch.confidence,
+          latitude: parseFloat(lat),
+          longitude: parseFloat(lng),
+        }),
+      });
+
+      const saveData = await saveRes.json();
+      if (!saveRes.ok) throw new Error(saveData.error || 'Failed to save sighting');
+
+      setSaveStatus(`✅ Saved to database (Sighting #${saveData.sighting_id})`);
     } catch (err) {
       setStatus(`Error: ${err.message}`);
     }
@@ -118,7 +147,6 @@ export default function BirdUpload() {
     <form onSubmit={handleUpload} style={{ padding: '24px', maxWidth: '480px', margin: '0 auto' }}>
       <h2>Identify a Bird</h2>
 
-      {/* Hidden inputs: rear camera vs gallery */}
       <input
         ref={cameraInputRef}
         type="file"
@@ -135,7 +163,6 @@ export default function BirdUpload() {
         style={{ display: 'none' }}
       />
 
-      {/* Camera & Gallery Buttons */}
       <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', marginBottom: '12px' }}>
         <button type="button" onClick={() => cameraInputRef.current.click()}>
           📷 Take Photo
@@ -155,7 +182,6 @@ export default function BirdUpload() {
         </div>
       )}
 
-      {/* Automatic GPS Status (manual inputs only appear if GPS fails) */}
       {gpsStatus && <p style={{ margin: '12px 0 6px', fontSize: '0.9rem' }}>{gpsStatus}</p>}
 
       {gpsFailed && (
@@ -179,7 +205,6 @@ export default function BirdUpload() {
         </div>
       )}
 
-      {/* Submit Button */}
       {file && (
         <div>
           <button type="submit" style={{ marginTop: '16px' }}>
@@ -190,14 +215,23 @@ export default function BirdUpload() {
 
       {status && <p>{status}</p>}
 
-      {predictions.length > 0 && (
-        <ul style={{ listStyle: 'none', padding: 0 }}>
-          {predictions.map((item) => (
-            <li key={item.rank} style={{ marginBottom: '8px' }}>
-              <strong>#{item.rank}:</strong> {item.species} ({item.confidence}%)
-            </li>
-          ))}
-        </ul>
+      {topMatch && (
+        <div
+          style={{
+            marginTop: '16px',
+            padding: '16px',
+            borderRadius: '8px',
+            border: '1px solid #444',
+          }}
+        >
+          <p style={{ margin: '0 0 6px', fontSize: '0.85rem', opacity: 0.8 }}>
+            Identified Bird
+          </p>
+          <h3 style={{ margin: '0 0 4px' }}>{topMatch.species}</h3>
+          <p style={{ margin: '0 0 10px' }}>Confidence: {topMatch.confidence}%</p>
+
+          {saveStatus && <p style={{ margin: 0 }}>{saveStatus}</p>}
+        </div>
       )}
     </form>
   );

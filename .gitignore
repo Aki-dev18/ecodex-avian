@@ -42,6 +42,8 @@ node_modules/
 server/uploads/
 jspm_packages/
 
+.env
+
 .vscode/
 
 # Snowpack dependency directory (https://snowpack.dev/)
