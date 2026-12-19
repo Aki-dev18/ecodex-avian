@@ -6,30 +6,48 @@ export default function BirdUpload() {
   const [latitude, setLatitude] = useState('');
   const [longitude, setLongitude] = useState('');
   const [gpsStatus, setGpsStatus] = useState('');
+  const [gpsFailed, setGpsFailed] = useState(false);
   const [status, setStatus] = useState('');
   const [predictions, setPredictions] = useState([]);
 
   const cameraInputRef = useRef(null);
   const galleryInputRef = useRef(null);
+  const gpsPromiseRef = useRef(null);
 
-  const handleGetLocation = () => {
-    if (!navigator.geolocation) {
-      setGpsStatus('Geolocation is not supported by your browser.');
-      return;
-    }
+  const captureGPS = () => {
+    const promise = new Promise((resolve, reject) => {
+      if (!navigator.geolocation) {
+        setGpsFailed(true);
+        setGpsStatus('Geolocation is not supported by your browser.');
+        reject(new Error('Geolocation not supported'));
+        return;
+      }
 
-    setGpsStatus('Getting GPS coordinates...');
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        setLatitude(position.coords.latitude.toFixed(6));
-        setLongitude(position.coords.longitude.toFixed(6));
-        setGpsStatus('GPS captured!');
-      },
-      (error) => {
-        setGpsStatus(`Could not get GPS (${error.message}). You can enter it manually.`);
-      },
-      { enableHighAccuracy: true, timeout: 10000 }
-    );
+      setGpsFailed(false);
+      setGpsStatus('📍 Capturing GPS location...');
+
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          const coords = {
+            lat: position.coords.latitude.toFixed(6),
+            lng: position.coords.longitude.toFixed(6),
+          };
+          setLatitude(coords.lat);
+          setLongitude(coords.lng);
+          setGpsStatus(`📍 Location captured (${coords.lat}, ${coords.lng})`);
+          resolve(coords);
+        },
+        (error) => {
+          setGpsFailed(true);
+          setGpsStatus(`Could not auto-capture GPS (${error.message}). Enter manually:`);
+          reject(error);
+        },
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    });
+
+    gpsPromiseRef.current = promise;
+    return promise;
   };
 
   const handleFileChange = (e) => {
@@ -41,10 +59,10 @@ export default function BirdUpload() {
     setPredictions([]);
     setStatus('');
 
-    // Auto-capture GPS when a user snaps/picks a photo if not already set
-    if (!latitude || !longitude) {
-      handleGetLocation();
-    }
+    // Reset old coordinates and automatically capture fresh GPS for this photo
+    setLatitude('');
+    setLongitude('');
+    captureGPS().catch(() => {});
   };
 
   const handleUpload = async (e) => {
@@ -53,15 +71,27 @@ export default function BirdUpload() {
       setStatus('Please take or select a bird photo first.');
       return;
     }
-    if (!latitude || !longitude) {
-      setStatus('Please capture your GPS location (or enter coordinates) first.');
-      return;
+
+    let lat = latitude;
+    let lng = longitude;
+
+    // If GPS is still locking in the background, wait for it automatically
+    if (!lat || !lng) {
+      try {
+        setStatus('Waiting for GPS location...');
+        const coords = await (gpsPromiseRef.current || captureGPS());
+        lat = coords.lat;
+        lng = coords.lng;
+      } catch {
+        setStatus('GPS is required. Please allow location access or enter coordinates below.');
+        return;
+      }
     }
 
     const formData = new FormData();
     formData.append('photo', file);
-    formData.append('latitude', latitude);
-    formData.append('longitude', longitude);
+    formData.append('latitude', lat);
+    formData.append('longitude', lng);
 
     try {
       setStatus('Analyzing photo...');
@@ -88,7 +118,7 @@ export default function BirdUpload() {
     <form onSubmit={handleUpload} style={{ padding: '24px', maxWidth: '480px', margin: '0 auto' }}>
       <h2>Identify a Bird</h2>
 
-      {/* Hidden inputs: one forces rear camera, one opens gallery/files */}
+      {/* Hidden inputs: rear camera vs gallery */}
       <input
         ref={cameraInputRef}
         type="file"
@@ -105,7 +135,7 @@ export default function BirdUpload() {
         style={{ display: 'none' }}
       />
 
-      {/* Visible Camera & Gallery Buttons */}
+      {/* Camera & Gallery Buttons */}
       <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', marginBottom: '12px' }}>
         <button type="button" onClick={() => cameraInputRef.current.click()}>
           📷 Take Photo
@@ -125,13 +155,10 @@ export default function BirdUpload() {
         </div>
       )}
 
-      {/* GPS Capture Section */}
-      <div style={{ marginTop: '16px' }}>
-        <button type="button" onClick={handleGetLocation}>
-          Get Current GPS
-        </button>
-        {gpsStatus && <p style={{ margin: '6px 0' }}>{gpsStatus}</p>}
+      {/* Automatic GPS Status (manual inputs only appear if GPS fails) */}
+      {gpsStatus && <p style={{ margin: '12px 0 6px', fontSize: '0.9rem' }}>{gpsStatus}</p>}
 
+      {gpsFailed && (
         <div style={{ marginTop: '8px', display: 'flex', gap: '8px', justifyContent: 'center' }}>
           <input
             type="number"
@@ -150,14 +177,16 @@ export default function BirdUpload() {
             style={{ width: '45%' }}
           />
         </div>
-      </div>
+      )}
 
       {/* Submit Button */}
-      <div>
-        <button type="submit" style={{ marginTop: '16px' }}>
-          Upload & Identify
-        </button>
-      </div>
+      {file && (
+        <div>
+          <button type="submit" style={{ marginTop: '16px' }}>
+            Upload & Identify
+          </button>
+        </div>
+      )}
 
       {status && <p>{status}</p>}
 
