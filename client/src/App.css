@@ -182,3 +182,189 @@
     border-right-color: var(--border);
   }
 }
+
+/* Floating EcoDex button matching the leaf-green branding */
+.dex-button {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid #2f6f4e;
+  background: #f4f8f3;
+  cursor: pointer;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  box-shadow: 0 8px 20px rgba(20, 48, 32, 0.28);
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.dex-button:hover {
+  transform: scale(1.06);
+  border-color: #1f5137;
+  box-shadow: 0 12px 24px rgba(20, 48, 32, 0.36);
+}
+
+.dex-button-image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Modal backdrop & larger leaf-cream EcoDex card */
+.dex-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(13, 31, 21, 0.68);
+  backdrop-filter: blur(3px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+  padding: 20px;
+}
+
+.dex-modal-card {
+  background: #f6f9f4;
+  color: #1b3325;
+  border: 1.5px solid #b7cfb9;
+  border-radius: 16px;
+  width: 100%;
+  max-width: 940px;
+  max-height: 88vh;
+  overflow-y: auto;
+  padding: 24px 28px;
+  box-shadow: 0 20px 48px rgba(10, 26, 17, 0.45);
+  text-align: left;
+}
+
+.dex-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1.5px solid #cfe0d1;
+  padding-bottom: 14px;
+  margin-bottom: 20px;
+}
+
+.dex-modal-header h2 {
+  margin: 0;
+  font-size: 22px;
+  color: #1b4d32;
+  letter-spacing: 0.01em;
+}
+
+.dex-close-button {
+  background: #e6f0e7;
+  border: 1px solid #b7cfb9;
+  border-radius: 8px;
+  color: #1b4d32;
+  width: 34px;
+  height: 34px;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.dex-close-button:hover {
+  background: #2f6f4e;
+  color: #ffffff;
+}
+
+/* Quests section with clear separation before Badges */
+.dex-quest {
+  background: #eaf3ea;
+  border: 1px solid #c6dac8;
+  border-radius: 12px;
+  padding: 16px 20px;
+  margin-bottom: 32px;
+}
+
+.dex-quest p {
+  margin: 0 0 8px;
+  line-height: 1.5;
+}
+
+.dex-quest p:last-child {
+  margin-bottom: 0;
+}
+
+/* Badges section */
+.dex-badge {
+  margin-top: 8px;
+  margin-bottom: 24px;
+}
+
+.dex-badge > p {
+  margin: 0 0 14px;
+  font-size: 16px;
+  color: #1b4d32;
+}
+
+.badge-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.badge-card {
+  border: 1px solid #c3d7c6;
+  border-radius: 12px;
+  padding: 16px 14px;
+  text-align: center;
+  background-color: #ffffff;
+  color: #1b3325;
+  box-shadow: 0 4px 12px rgba(27, 77, 50, 0.06);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.badge-image {
+  width: 72px;
+  height: 72px;
+  object-fit: contain;
+  margin-bottom: 4px;
+}
+
+.badge-card.locked {
+  opacity: 0.72;
+  background-color: #edf3ed;
+  border-style: dashed;
+}
+
+/* Species grid */
+.dex-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.dex-card {
+  border: 1px solid #c3d7c6;
+  border-radius: 12px;
+  padding: 14px;
+  background: #ffffff;
+  color: #1b3325;
+  font-size: 14px;
+  line-height: 1.45;
+  box-shadow: 0 4px 12px rgba(27, 77, 50, 0.06);
+}
+
+.dex-card.locked {
+  opacity: 0.65;
+  background: #edf3ed;
+  border-style: dashed;
+}
