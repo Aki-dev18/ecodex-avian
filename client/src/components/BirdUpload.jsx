@@ -1,4 +1,5 @@
 import { useState, useRef } from 'react';
+import '../styles/auth.css';
 
 export default function BirdUpload() {
   const [file, setFile] = useState(null);
@@ -144,8 +145,12 @@ export default function BirdUpload() {
   };
 
   return (
-    <form onSubmit={handleUpload} style={{ padding: '24px', maxWidth: '480px', margin: '0 auto' }}>
-      <h2>Identify a Bird</h2>
+    <form
+      onSubmit={handleUpload}
+      style={{ padding: '24px', maxWidth: '480px', margin: '0 auto', textAlign: 'center' }}
+    >
+      {/* Centered section heading */}
+      <h2 style={{ textAlign: 'center', marginTop: 0 }}>Bird Identifier</h2>
 
       <input
         ref={cameraInputRef}
@@ -163,11 +168,20 @@ export default function BirdUpload() {
         style={{ display: 'none' }}
       />
 
-      <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', marginBottom: '12px' }}>
-        <button type="button" onClick={() => cameraInputRef.current.click()}>
+      {/* Camera & gallery action buttons styled with Izham's green auth-button */}
+      <div className="upload-btn-row">
+        <button
+          type="button"
+          className="auth-button upload-action-btn"
+          onClick={() => cameraInputRef.current.click()}
+        >
           📷 Take Photo
         </button>
-        <button type="button" onClick={() => galleryInputRef.current.click()}>
+        <button
+          type="button"
+          className="auth-button upload-action-btn"
+          onClick={() => galleryInputRef.current.click()}
+        >
           🖼️ Choose from Gallery
         </button>
       </div>
@@ -205,9 +219,14 @@ export default function BirdUpload() {
         </div>
       )}
 
+      {/* Submit button styled with Izham's green auth-button */}
       {file && (
         <div>
-          <button type="submit" style={{ marginTop: '16px' }}>
+          <button
+            type="submit"
+            className="auth-button"
+            style={{ width: '100%', marginTop: '16px' }}
+          >
             Upload & Identify
           </button>
         </div>

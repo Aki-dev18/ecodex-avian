@@ -8,11 +8,16 @@ export default defineConfig({
   plugins: [react()],
   server: {
     allowedHosts: true,
-    //forward /api requests to express backend on port 5000
+    //forward /api and /uploads requests to express backend on port 5000
     proxy: {
       '/api': {
         target: 'http://127.0.0.1:5000',
         //adjust request origin header to match backend target
+        changeOrigin: true,
+      },
+      '/uploads': {
+        target: 'http://127.0.0.1:5000',
+        //forward uploaded bird images from express static folder
         changeOrigin: true,
       },
     },

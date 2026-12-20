@@ -27,6 +27,9 @@ if (!fs.existsSync(uploadDir)) {
   fs.mkdirSync(uploadDir, { recursive: true });
 }
 
+// Serve uploaded bird sighting photos statically for MapView modal
+app.use('/uploads', express.static(uploadDir));
+
 const storage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, uploadDir),
   filename: (req, file, cb) => cb(null, `${Date.now()}-${file.originalname}`),
@@ -50,6 +53,7 @@ app.get('/api/sightings', async (req, res) => {
     const [rows] = await pool.query(`
       SELECT
         s.sighting_id,
+        s.image_path,
         sp.common_name,
         sp.scientific_name,
         sp.conservation_status,
@@ -71,93 +75,79 @@ app.get('/api/sightings', async (req, res) => {
 });
 
 // Upload photo and run Python bird classifier
-app.post('/api/sightings/identify', upload.single('photo'), (req, res) => {
-  if (!req.file) {
-    return res.status(400).json({ error: 'No photo uploaded.' });
-  }
-
-  const latitude = req.body.latitude ? parseFloat(req.body.latitude) : null;
-  const longitude = req.body.longitude ? parseFloat(req.body.longitude) : null;
-  console.log('Received GPS:', { latitude, longitude });
-
-  const scriptPath = path.join(__dirname, '../ml-engine/predict.py');
-  const pythonPath = process.env.PYTHON_PATH || 'python';
-  const pythonProcess = spawn(pythonPath, [scriptPath, req.file.path]);
-
-  pythonProcess.on('error', (err) => {
-    console.error('Failed to start Python:', err);
-    if (!res.headersSent) {
-      res.status(500).json({ error: `Failed to start Python: ${err.message}` });
-    }
-  });
-
-  let stdoutData = '';
-  let stderrData = '';
-
-  pythonProcess.stdout.on('data', (chunk) => {
-    stdoutData += chunk.toString();
-  });
-
-  pythonProcess.stderr.on('data', (chunk) => {
-    stderrData += chunk.toString();
-  });
-
-  pythonProcess.on('close', (code) => {
-    if (code !== 0) {
-      console.error('Python error:', stderrData || stdoutData);
-      return res.status(500).json({ error: 'Bird classification failed.' });
-    }
-
-    try {
-      const predictions = JSON.parse(stdoutData.trim());
-      res.json({
-        message: 'Identification complete',
-        filename: req.file.filename,
-        location: { latitude, longitude },
-        predictions,
-      });
-    } catch (parseErr) {
-      console.error('Failed to parse Python output:', stdoutData);
-      res.status(500).json({ error: 'Invalid response from ML engine.' });
-    }
-  });
-});
-
 // Save identified sighting to MySQL
 app.post('/api/sightings', async (req, res) => {
-  const { user_id = 1, species_name, image_path, confidence_score, latitude, longitude } = req.body;
+  const {
+    user_id = 1,
+    species_name,
+    scientific_name,
+    image_path,
+    confidence_score,
+    latitude,
+    longitude,
+    city: bodyCity,
+    state: bodyState,
+  } = req.body;
 
   if (!species_name || !image_path || latitude == null || longitude == null) {
     return res.status(400).json({ error: 'Missing required sighting fields.' });
   }
 
+  let city = bodyCity || 'Unknown City';
+  let state = bodyState || 'Unknown State';
+
+  if (!bodyCity || !bodyState) {
+    try {
+      const geoRes = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?format=json&lat=${encodeURIComponent(latitude)}&lon=${encodeURIComponent(longitude)}`,
+        { headers: { 'User-Agent': 'EcoDex-Avian/1.0' } }
+      );
+      if (geoRes.ok) {
+        const geo = await geoRes.json();
+        const addr = geo.address || {};
+        city = addr.city || addr.town || addr.village || addr.county || city;
+        state = addr.state || state;
+      }
+    } catch {
+      // Keep fallback labels if offline or rate-limited
+    }
+  }
+
   try {
     const [existing] = await pool.query(
-      'SELECT species_id FROM Species WHERE LOWER(common_name) = LOWER(?)',
+      'SELECT species_id, scientific_name FROM Species WHERE LOWER(common_name) = LOWER(?)',
       [species_name]
     );
 
     let speciesId;
     if (existing.length > 0) {
       speciesId = existing[0].species_id;
+      if (scientific_name && existing[0].scientific_name === 'Pending') {
+        await pool.query(
+          'UPDATE Species SET scientific_name = ? WHERE species_id = ?',
+          [scientific_name, speciesId]
+        );
+      }
     } else {
       const [insertSpecies] = await pool.query(
         'INSERT INTO Species (common_name, scientific_name) VALUES (?, ?)',
-        [species_name, 'Pending']
+        [species_name, scientific_name || 'Unverified']
       );
       speciesId = insertSpecies.insertId;
     }
 
     const [result] = await pool.query(
-      `INSERT INTO Sightings (user_id, species_id, image_path, confidence_score, latitude, longitude)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      [user_id, speciesId, image_path, confidence_score, latitude, longitude]
+      `INSERT INTO Sightings (user_id, species_id, image_path, confidence_score, latitude, longitude, city, state)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [user_id, speciesId, image_path, confidence_score, latitude, longitude, city, state]
     );
 
     res.status(201).json({
       message: 'Sighting saved to database!',
       sighting_id: result.insertId,
       species_id: speciesId,
+      city,
+      state,
     });
   } catch (err) {
     console.error('Database error:', err);

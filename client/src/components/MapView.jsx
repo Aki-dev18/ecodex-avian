@@ -21,6 +21,8 @@ function MapView() {
   const [expandedStates, setExpandedStates] = useState({ Penang: true });
   const [expandedCities, setExpandedCities] = useState({ 'Penang-Gelugor': true });
   const [selectedSighting, setSelectedSighting] = useState(null);
+  //track which sighting photo is open in the preview popup modal
+  const [photoModalSighting, setPhotoModalSighting] = useState(null);
 
   //store mutable references for drag tracking, map instance, markers, and gps watcher
   const dragStartY = useRef(0);
@@ -100,10 +102,10 @@ function MapView() {
       className: 'custom-bird-pin',
       html: `
         <div style="display:flex;flex-direction:column;align-items:center;transform:translateY(-8px);">
-          <div style="width:32px;height:32px;border-radius:50%;background:#2d6a4f;border:3px solid #facc15;box-shadow:0 4px 10px rgba(0,0,0,0.35);display:flex;align-items:center;justify-content:center;font-size:16px;">
+          <div style="width:32px;height:32px;border-radius:50%;background:#2e7d32;border:3px solid #facc15;box-shadow:0 4px 10px rgba(0,0,0,0.35);display:flex;align-items:center;justify-content:center;font-size:16px;">
             🐦
           </div>
-          <div style="width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:8px solid #2d6a4f;margin-top:-1px;"></div>
+          <div style="width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:8px solid #2e7d32;margin-top:-1px;"></div>
         </div>
       `,
       iconSize: [32, 42],
@@ -311,6 +313,12 @@ function MapView() {
     }
   };
 
+  //build browser image url from stored database path
+  const getSightingImageUrl = (imagePath) => {
+    if (!imagePath) return '';
+    return imagePath.startsWith('/') ? imagePath : `/${imagePath}`;
+  };
+
   return (
     <>
       {/*render fullscreen map overlay when open*/}
@@ -463,12 +471,12 @@ function MapView() {
                       boxShadow: '0 2px 6px rgba(0,0,0,0.08)',
                     }}
                   >
-                    {/*render state header button*/}
+                    {/*render state header button matching login button green with left-aligned count*/}
                     <button
                       onClick={() => toggleState(stateName)}
                       style={{
                         width: '100%',
-                        backgroundColor: '#2d6a4f',
+                        backgroundColor: '#2e7d32',
                         color: '#ffffff',
                         border: 'none',
                         padding: '12px 14px',
@@ -480,9 +488,14 @@ function MapView() {
                         cursor: 'pointer',
                       }}
                     >
-                      <span>{stateName}</span>
+                      {/*group state name and sighting count together on the left*/}
+                      <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <span>{stateName}</span>
+                        <span style={{ fontSize: '13px', fontWeight: '500', opacity: 0.9 }}>
+                          • {stateCount} {stateCount === 1 ? 'sighting' : 'sightings'}
+                        </span>
+                      </span>
                       <span style={{ fontSize: '13px', opacity: 0.9 }}>
-                        {stateCount} {stateCount === 1 ? 'sighting' : 'sightings'}{' '}
                         {isStateOpen ? '▲' : '▼'}
                       </span>
                     </button>
@@ -511,7 +524,7 @@ function MapView() {
                                 backgroundColor: '#ffffff',
                               }}
                             >
-                              {/*render city header button*/}
+                              {/*render city header button with count grouped on the left*/}
                               <button
                                 onClick={() => toggleCity(stateName, cityName)}
                                 style={{
@@ -528,9 +541,15 @@ function MapView() {
                                   cursor: 'pointer',
                                 }}
                               >
-                                <span>{cityName}</span>
+                                {/*group city name and record count together on the left*/}
+                                <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                  <span>{cityName}</span>
+                                  <span style={{ fontSize: '12px', fontWeight: '600' }}>
+                                    ({records.length})
+                                  </span>
+                                </span>
                                 <span style={{ fontSize: '12px' }}>
-                                  ({records.length}) {isCityOpen ? '▲' : '▼'}
+                                  {isCityOpen ? '▲' : '▼'}
                                 </span>
                               </button>
 
@@ -547,20 +566,29 @@ function MapView() {
                                       selectedSighting?.sighting_id === rec.sighting_id;
 
                                     return (
-                                      <button
+                                      <div
                                         key={rec.sighting_id}
                                         onClick={() => handleSelectSighting(rec)}
+                                        role="button"
+                                        tabIndex={0}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter' || e.key === ' ') {
+                                            e.preventDefault();
+                                            handleSelectSighting(rec);
+                                          }
+                                        }}
                                         style={{
                                           width: '100%',
                                           textAlign: 'left',
                                           padding: '10px 12px',
-                                          border: 'none',
                                           borderBottom: '1px solid #f1f5f9',
                                           backgroundColor: isSelected ? '#fef9c3' : '#ffffff',
                                           cursor: 'pointer',
                                           display: 'flex',
-                                          justifyContent: 'space-between',
+                                          justifyContent: 'flex-start',
                                           alignItems: 'center',
+                                          gap: '10px',
+                                          flexWrap: 'wrap',
                                         }}
                                       >
                                         <div>
@@ -584,19 +612,45 @@ function MapView() {
                                             {rec.scientific_name} • {rec.observed_at.split(' ')[0]}
                                           </div>
                                         </div>
-                                        <span
-                                          style={{
-                                            fontSize: '12px',
-                                            fontWeight: '700',
-                                            color: '#2d6a4f',
-                                            backgroundColor: '#d8f3dc',
-                                            padding: '3px 8px',
-                                            borderRadius: '999px',
-                                          }}
-                                        >
-                                          {rec.confidence_score}%
-                                        </span>
-                                      </button>
+
+                                        {/*keep confidence pill and photo preview button together on the left*/}
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                          <span
+                                            style={{
+                                              fontSize: '12px',
+                                              fontWeight: '700',
+                                              color: '#2e7d32',
+                                              backgroundColor: '#d8f3dc',
+                                              padding: '3px 8px',
+                                              borderRadius: '999px',
+                                            }}
+                                          >
+                                            {rec.confidence_score}%
+                                          </span>
+
+                                          {/*open photo popup without toggling map pin selection*/}
+                                          <button
+                                            type="button"
+                                            title="View bird photo"
+                                            aria-label={`View photo of ${rec.common_name}`}
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              setPhotoModalSighting(rec);
+                                            }}
+                                            style={{
+                                              border: '1px solid #cbd5e1',
+                                              backgroundColor: '#ffffff',
+                                              borderRadius: '999px',
+                                              padding: '2px 8px',
+                                              fontSize: '13px',
+                                              lineHeight: 1.2,
+                                              cursor: 'pointer',
+                                            }}
+                                          >
+                                            🖼️
+                                          </button>
+                                        </div>
+                                      </div>
                                     );
                                   })}
                                 </div>
@@ -611,6 +665,86 @@ function MapView() {
               })}
             </div>
           </div>
+
+          {/*render small photo preview popup modal when 🖼️ button is clicked*/}
+          {photoModalSighting && (
+            <div
+              onClick={() => setPhotoModalSighting(null)}
+              style={{
+                position: 'fixed',
+                inset: 0,
+                backgroundColor: 'rgba(15, 23, 42, 0.55)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: '16px',
+                zIndex: 1200,
+              }}
+            >
+              {/*stop clicks inside modal card from closing popup*/}
+              <div
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  position: 'relative',
+                  width: '100%',
+                  maxWidth: '340px',
+                  backgroundColor: '#ffffff',
+                  borderRadius: '14px',
+                  padding: '16px',
+                  boxShadow: '0 12px 32px rgba(0, 0, 0, 0.25)',
+                  textAlign: 'center',
+                }}
+              >
+                {/*close button in top-right corner of popup*/}
+                <button
+                  type="button"
+                  onClick={() => setPhotoModalSighting(null)}
+                  aria-label="Close photo preview"
+                  style={{
+                    position: 'absolute',
+                    top: '10px',
+                    right: '10px',
+                    width: '28px',
+                    height: '28px',
+                    borderRadius: '50%',
+                    border: '1px solid #cbd5e1',
+                    backgroundColor: '#ffffff',
+                    color: '#1e293b',
+                    fontSize: '14px',
+                    fontWeight: '700',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  ✕
+                </button>
+
+                {/*render captured bird photo from uploads directory*/}
+                <img
+                  src={getSightingImageUrl(photoModalSighting.image_path)}
+                  alt={photoModalSighting.common_name}
+                  style={{
+                    width: '100%',
+                    maxHeight: '220px',
+                    objectFit: 'cover',
+                    borderRadius: '10px',
+                    marginTop: '12px',
+                    backgroundColor: '#f1f5f9',
+                  }}
+                />
+
+                {/*render bird common and scientific name below photo*/}
+                <h3 style={{ margin: '12px 0 4px', fontSize: '16px', color: '#1e293b' }}>
+                  {photoModalSighting.common_name}
+                </h3>
+                <p style={{ margin: 0, fontSize: '12.5px', fontStyle: 'italic', color: '#64748b' }}>
+                  {photoModalSighting.scientific_name}
+                </p>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
