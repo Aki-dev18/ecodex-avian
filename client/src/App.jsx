@@ -113,24 +113,31 @@ function AppContent() {
   }, []);
 
   const { caughtMap, questTargets, badge } = useMemo(() => {
-    const validID = new Set(species.map((s) => s.speciesID ?? s.species_id));
-    const map = new Map(
-      userDex
-        .filter((entry) => {
+  const validID = new Set(species.map((s) => s.speciesID ?? s.species_id));
+  const filteredDex =
+    validID.size > 0
+      ? userDex.filter((entry) => {
           const sid = entry.speciesID ?? entry.species_id;
           return sid != null && validID.has(sid);
         })
-        .map((entry) => [entry.speciesID ?? entry.species_id, entry])
-    );
-    const undiscovered = species.filter(
-      (sp) => !map.has(sp.speciesID ?? sp.species_id)
-    );
-    return {
-      caughtMap: map,
-      questTargets: pickRandomUnique(undiscovered, 3),
-      badge: badgeTier(map.size, species.length),
-    };
-  }, [species, userDex]);
+      : userDex;
+
+  const map = new Map(
+    filteredDex
+      .map((entry) => [entry.speciesID ?? entry.species_id, entry])
+      .filter(([sid]) => sid != null)
+  );
+
+  const undiscovered = species.filter(
+    (sp) => !map.has(sp.speciesID ?? sp.species_id)
+  );
+
+  return {
+    caughtMap: map,
+    questTargets: pickRandomUnique(undiscovered, 3),
+    badge: badgeTier(map.size, species.length),
+  };
+}, [species, userDex]);
 
   if (loading) {
     return (
@@ -228,7 +235,7 @@ function AppContent() {
               </div>
             </div>
             <p>
-              <strong>Progress:</strong> {caughtMap.size} / {species.length} Species Discovered
+              <strong>Species Discovered:</strong> {caughtMap.size}
             </p>
 
             <div className="dex-grid">

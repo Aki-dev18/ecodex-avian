@@ -1,10 +1,9 @@
-import express from 'express';
+﻿import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
-import { spawn } from 'child_process';
 import { fileURLToPath } from 'url';
 import authRoutes from './routes/authRoutes.js';
 import pool from './config/db.js';
@@ -18,16 +17,12 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-// Auth routes
 app.use('/api/auth', authRoutes);
 
-// Upload storage for bird photos
 const uploadDir = path.join(__dirname, 'uploads');
 if (!fs.existsSync(uploadDir)) {
   fs.mkdirSync(uploadDir, { recursive: true });
 }
-
-// Serve uploaded bird sighting photos statically for MapView modal
 app.use('/uploads', express.static(uploadDir));
 
 const storage = multer.diskStorage({
@@ -39,15 +34,11 @@ const upload = multer({
   storage,
   limits: { fileSize: 15 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
-    if (file.mimetype.startsWith('image/')) {
-      cb(null, true);
-    } else {
-      cb(new Error('Only image files are allowed.'));
-    }
+    if (file.mimetype.startsWith('image/')) cb(null, true);
+    else cb(new Error('Only image files are allowed.'));
   },
 });
 
-// Fetch all sightings joined with species info (for MapView)
 app.get('/api/sightings', async (req, res) => {
   try {
     const [rows] = await pool.query(`
@@ -74,8 +65,6 @@ app.get('/api/sightings', async (req, res) => {
   }
 });
 
-// Upload photo and run Python bird classifier
-// Save identified sighting to MySQL
 app.post('/api/sightings', async (req, res) => {
   const {
     user_id = 1,
@@ -108,9 +97,7 @@ app.post('/api/sightings', async (req, res) => {
         city = addr.city || addr.town || addr.village || addr.county || city;
         state = addr.state || state;
       }
-    } catch {
-      // Keep fallback labels if offline or rate-limited
-    }
+    } catch {}
   }
 
   try {
@@ -155,6 +142,46 @@ app.post('/api/sightings', async (req, res) => {
   }
 });
 
+app.get('/api/species', async (req, res) => {
+  try {
+    const [rows] = await pool.query(`
+      SELECT
+        species_id AS speciesID,
+        common_name AS commonName,
+        scientific_name AS scientificName,
+        conservation_status,
+        description
+      FROM Species
+      ORDER BY common_name ASC
+    `);
+    res.json(rows);
+  } catch (err) {
+    console.error('Species query error:', err);
+    res.status(500).json({ error: 'Failed to load species' });
+  }
+});
+
+app.get('/api/user_dex/:user_id', async (req, res) => {
+  try {
+    const requestedId = Number(req.params.user_id);
+    const [rows] = await pool.query(
+      `SELECT
+        user_id AS userID,
+        species_id AS speciesID,
+        MIN(observed_at) AS firstCaught,
+        COUNT(*) AS sightingCount
+      FROM Sightings
+      WHERE user_id = ? AND species_id IS NOT NULL
+      GROUP BY user_id, species_id`,
+      [requestedId]
+    );
+    res.json(rows);
+  } catch (err) {
+    console.error('User dex query error:', err);
+    res.status(500).json({ error: 'Failed to load user dex' });
+  }
+});
+
 const PORT = Number(process.env.PORT) || 5000;
 
 async function start() {
@@ -167,9 +194,7 @@ async function start() {
       console.log(`EcoDex API server running on http://localhost:${PORT}`);
     });
 
-    server.on('error', (err) => {
-      console.error('Server error:', err);
-    });
+    server.on('error', (err) => console.error('Server error:', err));
   } catch (err) {
     console.error('Startup failed:', err);
     process.exit(1);
