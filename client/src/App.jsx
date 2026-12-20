@@ -1,20 +1,14 @@
-//import mapview component
+import BirdUpload from './components/BirdUpload';
 import MapView from './components/MapView';
 
-//render main app layout with map view
-function App() {
+export default function App() {
   return (
-    //set full-height container with light background and padding
-    <div style={{ minHeight: '100vh', backgroundColor: '#f8fafc', padding: '2rem' }}>
-      {/*display app title and prompt instruction*/}
+    <main style={{ minHeight: '100vh', backgroundColor: '#f8fafc', padding: '2rem' }}>
       <h1 style={{ margin: 0, color: '#1e293b' }}>EcoDex: Avian</h1>
-      <p style={{ color: '#64748b' }}>Tap the compass in the bottom-right corner.</p>
+      <p style={{ color: '#64748b' }}>Upload a bird photo or tap the compass in the bottom-right corner.</p>
 
-      {/*render independent map module*/}
+      <BirdUpload />
       <MapView />
-    </div>
+    </main>
   );
 }
-
-//export app component as default
-export default App;

@@ -1,32 +1,59 @@
-//import needed packages
 import express from 'express';
 import mysql from 'mysql2/promise';
 import cors from 'cors';
 import dotenv from 'dotenv';
+import multer from 'multer';
+import path from 'path';
+import fs from 'fs';
+import { spawn } from 'child_process';
+import { fileURLToPath } from 'url';
 
-//load environment variables from .env
 dotenv.config();
 
-//initialize express app and middleware
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
 const app = express();
 app.use(cors());
 app.use(express.json());
 
-//create reusable mysql connection pool
+// Reusable MySQL connection pool
 const pool = mysql.createPool({
-  host: process.env.DB_HOST,
-  user: process.env.DB_USER,
-  password: process.env.DB_PASSWORD,
-  database: process.env.DB_NAME,
+  host: process.env.DB_HOST || 'localhost',
+  user: process.env.DB_USER || 'root',
+  password: process.env.DB_PASSWORD || '',
+  database: process.env.DB_NAME || 'ecodex_avian',
   waitForConnections: true,
   connectionLimit: 10,
   allowPublicKeyRetrieval: true,
 });
 
-//fetch all sightings joined with species info
+// Upload storage for bird photos
+const uploadDir = path.join(__dirname, 'uploads');
+if (!fs.existsSync(uploadDir)) {
+  fs.mkdirSync(uploadDir, { recursive: true });
+}
+
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => cb(null, uploadDir),
+  filename: (req, file, cb) => cb(null, `${Date.now()}-${file.originalname}`),
+});
+
+const upload = multer({
+  storage,
+  limits: { fileSize: 15 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    if (file.mimetype.startsWith('image/')) {
+      cb(null, true);
+    } else {
+      cb(new Error('Only image files are allowed.'));
+    }
+  },
+});
+
+// Fetch all sightings joined with species info (for MapView)
 app.get('/api/sightings', async (req, res) => {
   try {
-    //query sightings and species tables sorted by newest first
     const [rows] = await pool.query(`
       SELECT
         s.sighting_id,
@@ -43,16 +70,108 @@ app.get('/api/sightings', async (req, res) => {
       JOIN Species sp ON s.species_id = sp.species_id
       ORDER BY s.observed_at DESC
     `);
-    //send query results back as json
     res.json(rows);
   } catch (err) {
-    //log error and return 500 status if query fails
     console.error('Database query error:', err);
     res.status(500).json({ error: 'Failed to fetch sightings from MySQL' });
   }
 });
 
-//start server on configured port or 5000
+// Upload photo and run Python bird classifier
+app.post('/api/sightings/identify', upload.single('photo'), (req, res) => {
+  if (!req.file) {
+    return res.status(400).json({ error: 'No photo uploaded.' });
+  }
+
+  const latitude = req.body.latitude ? parseFloat(req.body.latitude) : null;
+  const longitude = req.body.longitude ? parseFloat(req.body.longitude) : null;
+  console.log('Received GPS:', { latitude, longitude });
+
+  const scriptPath = path.join(__dirname, '../ml-engine/predict.py');
+  const pythonPath = process.env.PYTHON_PATH || 'python';
+  const pythonProcess = spawn(pythonPath, [scriptPath, req.file.path]);
+
+  pythonProcess.on('error', (err) => {
+    console.error('Failed to start Python:', err);
+    if (!res.headersSent) {
+      res.status(500).json({ error: `Failed to start Python: ${err.message}` });
+    }
+  });
+
+  let stdoutData = '';
+  let stderrData = '';
+
+  pythonProcess.stdout.on('data', (chunk) => {
+    stdoutData += chunk.toString();
+  });
+
+  pythonProcess.stderr.on('data', (chunk) => {
+    stderrData += chunk.toString();
+  });
+
+  pythonProcess.on('close', (code) => {
+    if (code !== 0) {
+      console.error('Python error:', stderrData || stdoutData);
+      return res.status(500).json({ error: 'Bird classification failed.' });
+    }
+
+    try {
+      const predictions = JSON.parse(stdoutData.trim());
+      res.json({
+        message: 'Identification complete',
+        filename: req.file.filename,
+        location: { latitude, longitude },
+        predictions,
+      });
+    } catch (parseErr) {
+      console.error('Failed to parse Python output:', stdoutData);
+      res.status(500).json({ error: 'Invalid response from ML engine.' });
+    }
+  });
+});
+
+// Save identified sighting to MySQL
+app.post('/api/sightings', async (req, res) => {
+  const { user_id = 1, species_name, image_path, confidence_score, latitude, longitude } = req.body;
+
+  if (!species_name || !image_path || latitude == null || longitude == null) {
+    return res.status(400).json({ error: 'Missing required sighting fields.' });
+  }
+
+  try {
+    const [existing] = await pool.query(
+      'SELECT species_id FROM Species WHERE LOWER(common_name) = LOWER(?)',
+      [species_name]
+    );
+
+    let speciesId;
+    if (existing.length > 0) {
+      speciesId = existing[0].species_id;
+    } else {
+      const [insertSpecies] = await pool.query(
+        'INSERT INTO Species (common_name, scientific_name) VALUES (?, ?)',
+        [species_name, 'Pending']
+      );
+      speciesId = insertSpecies.insertId;
+    }
+
+    const [result] = await pool.query(
+      `INSERT INTO Sightings (user_id, species_id, image_path, confidence_score, latitude, longitude)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [user_id, speciesId, image_path, confidence_score, latitude, longitude]
+    );
+
+    res.status(201).json({
+      message: 'Sighting saved to database!',
+      sighting_id: result.insertId,
+      species_id: speciesId,
+    });
+  } catch (err) {
+    console.error('Database error:', err);
+    res.status(500).json({ error: 'Failed to save sighting to database.' });
+  }
+});
+
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => {
   console.log(`EcoDex API server running on http://localhost:${PORT}`);
