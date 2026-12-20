@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import "./App.css";
 
+/*
 // Test data for bird
 const species = 
 [
@@ -41,7 +42,7 @@ const species =
 },
 ];
 
-// Test data for user dex entry
+//Test data for user dex entry
 const userDex = 
 [
 {
@@ -63,6 +64,7 @@ const userDex =
   sightingCount: 2
 },
 ];
+*/
 
 function pickRandomUnique(items, count)
 {
@@ -267,7 +269,37 @@ export default function App()
 {
   const [isDexOpen, setIsDexOpen] = useState(false);
 
+  // Real data from ecodex_avian database
+  const [species, setSpecies] = useState([]);
+  const [userDex, setUserDex] = useState([]);
   const currentUserID = 1;
+
+  useEffect(() => {
+    let cancelled = false;
+    
+    async function leadDexData() {
+      const [speciesRes, dexRes] = await Promise.all([
+        fetch("http://localhost:4000/api/species"),
+        fetch(`http://localhost:4000/api/user_dex/${currentUserID}`),
+      ]);
+
+      if (!speciesRes.ok || !dexRes.ok) {
+        throw new Error(`API error: ${speciesRes.status} / ${dexRes.status}`);
+      }
+      const [speciesData, dexData] = await Promise.all([
+        speciesRes.json(),
+        dexRes.json(),
+      ]);
+      if (!cancelled) {
+        setSpecies(speciesData);
+        setUserDex(dexData);
+      }
+    }
+    leadDexData().catch(console.error);
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUserID]);
 
   const validID = new Set(species.map((s) => s.speciesID));
 
@@ -372,7 +404,7 @@ export default function App()
                         <em>{caught ? sp.scientificName : "Undiscovered"}</em>
                       </div>
                       <div>Status: {caught ? sp.conservation_status : "Unknown"}</div>
-                      <div>First sighting: {caught ? caught.firstCaught.toLocaleDateString() : "Unknown"}</div>
+                      <div>First sighting:{" "}{caught?.firstCaught ? new Date(caught.firstCaught).toLocaleDateString() : "Unknown"}</div>
                       <div>Sightings: {caught ? caught.sightingCount : 0}</div>
                       <div>Description: {caught ? sp.description : "Unknown"}</div>
                     </div>
