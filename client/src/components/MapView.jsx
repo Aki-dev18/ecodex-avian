@@ -1,12 +1,17 @@
-//import react hooks and leaflet library
+//import react hooks, leaflet library, and auth context
 import { useState, useRef, useEffect, useMemo } from 'react';
 import L from 'leaflet';
+import { useAuth } from '../context/AuthContext';
 
 //set fallback coordinates if gps is blocked and base api path
 const DEFAULT_CENTER = [4.7706, 100.9415];
 const API_BASE_URL = '';
 
 function MapView() {
+  //get logged-in user and jwt token from auth context
+  const { user, token } = useAuth();
+  const currentUserId = user?.user_id ?? user?.id ?? null;
+
   //track map overlay, bottom drawer height, and user gps states
   const [isMapOpen, setIsMapOpen] = useState(false);
   const [drawerHeight, setDrawerHeight] = useState(240);
@@ -34,17 +39,33 @@ function MapView() {
   const watchIdRef = useRef(null);
   const hasInitialCenterRef = useRef(false);
 
-  //fetch sightings from backend whenever map overlay opens
+  //clear selected pin and photo preview when switching accounts
+  useEffect(() => {
+    setSelectedSighting(null);
+    setPhotoModalSighting(null);
+  }, [currentUserId]);
+
+  //fetch user-specific sightings from backend whenever map overlay opens or user changes
   useEffect(() => {
     if (!isMapOpen) return;
+
+    if (!currentUserId) {
+      setSightings([]);
+      setSelectedSighting(null);
+      return;
+    }
 
     //prevent state updates if map closes before fetch finishes
     let isCancelled = false;
     setLoadingSightings(true);
     setFetchError(null);
 
-    //request sightings list via vite /api proxy
-    fetch(`${API_BASE_URL}/api/sightings`)
+    const url = `${API_BASE_URL}/api/sightings?user_id=${encodeURIComponent(currentUserId)}`;
+
+    //request sightings list for current user via vite /api proxy
+    fetch(url, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
       .then((res) => {
         if (!res.ok) throw new Error(`Server responded with ${res.status}`);
         return res.json();
@@ -67,7 +88,7 @@ function MapView() {
     return () => {
       isCancelled = true;
     };
-  }, [isMapOpen]);
+  }, [isMapOpen, currentUserId, token]);
 
   //group flat sightings array by state and city for accordion list
   const groupedLocations = useMemo(() => {
@@ -755,7 +776,7 @@ function MapView() {
         style={{
           position: 'fixed',
           right: '24px',
-          bottom: isMapOpen ? 'calc(100dvh - 88px)' : '24px',
+          bottom: isMapOpen ? 'calc(100dvh - 136px)' : '24px',
           width: '64px',
           height: '64px',
           borderRadius: '50%',
@@ -785,7 +806,7 @@ function MapView() {
           style={{
             position: 'fixed',
             right: '28px',
-            top: '104px',
+            top: '148px',
             width: '56px',
             height: '56px',
             borderRadius: '50%',

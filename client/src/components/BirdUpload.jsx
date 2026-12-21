@@ -1,7 +1,40 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
+import { useAuth } from '../context/AuthContext';
 import '../styles/auth.css';
 
+function getTokenUserId(token) {
+  if (!token) return null;
+  try {
+    const payloadPart = token.split('.')[1];
+    if (!payloadPart) return null;
+    const normalized = payloadPart.replace(/-/g, '+').replace(/_/g, '/');
+    const payload = JSON.parse(atob(normalized));
+    const subId = Number(payload?.sub ?? payload?.user_id);
+    return Number.isInteger(subId) && subId > 0 ? subId : null;
+  } catch {
+    return null;
+  }
+}
+
+async function parseJsonSafe(res, fallbackLabel) {
+  const raw = await res.text();
+  let data;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    throw new Error(`${fallbackLabel} returned non-JSON (${res.status}).`);
+  }
+  if (!res.ok) {
+    throw new Error(data.error || `${fallbackLabel} failed (${res.status}).`);
+  }
+  return data;
+}
+
 export default function BirdUpload() {
+  const { user, token } = useAuth();
+  const tokenUserId = getTokenUserId(token);
+  const currentUserId = tokenUserId ?? user?.user_id ?? user?.id ?? null;
+
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState(null);
   const [latitude, setLatitude] = useState('');
@@ -11,10 +44,17 @@ export default function BirdUpload() {
   const [status, setStatus] = useState('');
   const [topMatch, setTopMatch] = useState(null);
   const [saveStatus, setSaveStatus] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const cameraInputRef = useRef(null);
   const galleryInputRef = useRef(null);
   const gpsPromiseRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (preview) URL.revokeObjectURL(preview);
+    };
+  }, [preview]);
 
   const captureGPS = () => {
     const promise = new Promise((resolve, reject) => {
@@ -53,16 +93,16 @@ export default function BirdUpload() {
   };
 
   const handleFileChange = (e) => {
-    const selected = e.target.files[0];
+    const selected = e.target.files?.[0];
     if (!selected) return;
 
+    if (preview) URL.revokeObjectURL(preview);
     setFile(selected);
     setPreview(URL.createObjectURL(selected));
     setTopMatch(null);
     setStatus('');
     setSaveStatus('');
 
-    // Automatically capture fresh GPS for the new photo
     setLatitude('');
     setLongitude('');
     captureGPS().catch(() => {});
@@ -70,8 +110,14 @@ export default function BirdUpload() {
 
   const handleUpload = async (e) => {
     e.preventDefault();
+    if (isSubmitting) return;
+
     if (!file) {
       setStatus('Please take or select a bird photo first.');
+      return;
+    }
+    if (!currentUserId) {
+      setStatus('Please sign in before saving a sighting.');
       return;
     }
 
@@ -95,52 +141,52 @@ export default function BirdUpload() {
     formData.append('latitude', lat);
     formData.append('longitude', lng);
 
+    setIsSubmitting(true);
     try {
       setStatus('Analyzing photo...');
       setTopMatch(null);
       setSaveStatus('');
 
-      // 1. Identify the bird
       const res = await fetch('/api/sightings/identify', {
         method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
         body: formData,
       });
-
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Identification failed');
+      const data = await parseJsonSafe(res, 'Identification');
 
       const preds = data.predictions || [];
       if (preds.length === 0) {
         throw new Error('No bird species could be identified.');
       }
 
-      // 2. Pick only the single highest-confidence prediction
       const bestMatch = [...preds].sort((a, b) => b.confidence - a.confidence)[0];
-
       setTopMatch(bestMatch);
       setStatus('');
 
-      // 3. Automatically save it to MySQL
       setSaveStatus('Saving sighting...');
       const saveRes = await fetch('/api/sightings', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         body: JSON.stringify({
-          user_id: 1, // Temporary test user until Auth is integrated
+          user_id: currentUserId,
           species_name: bestMatch.species,
+          scientific_name: bestMatch.scientific_name,
           image_path: `uploads/${data.filename}`,
           confidence_score: bestMatch.confidence,
           latitude: parseFloat(lat),
           longitude: parseFloat(lng),
         }),
       });
+      const saveData = await parseJsonSafe(saveRes, 'Saving sighting');
 
-      const saveData = await saveRes.json();
-      if (!saveRes.ok) throw new Error(saveData.error || 'Failed to save sighting');
-
-      setSaveStatus(`✅ Saved to database (Sighting #${saveData.sighting_id})`);
+      setSaveStatus('✅ Saved to database');
     } catch (err) {
       setStatus(`Error: ${err.message}`);
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -149,7 +195,6 @@ export default function BirdUpload() {
       onSubmit={handleUpload}
       style={{ padding: '24px', maxWidth: '480px', margin: '0 auto', textAlign: 'center' }}
     >
-      {/* Centered section heading */}
       <h2 style={{ textAlign: 'center', marginTop: 0 }}>Bird Identifier</h2>
 
       <input
@@ -168,11 +213,11 @@ export default function BirdUpload() {
         style={{ display: 'none' }}
       />
 
-      {/* Camera & gallery action buttons styled with Izham's green auth-button */}
       <div className="upload-btn-row">
         <button
           type="button"
           className="auth-button upload-action-btn"
+          disabled={isSubmitting}
           onClick={() => cameraInputRef.current.click()}
         >
           📷 Take Photo
@@ -180,6 +225,7 @@ export default function BirdUpload() {
         <button
           type="button"
           className="auth-button upload-action-btn"
+          disabled={isSubmitting}
           onClick={() => galleryInputRef.current.click()}
         >
           🖼️ Choose from Gallery
@@ -219,15 +265,15 @@ export default function BirdUpload() {
         </div>
       )}
 
-      {/* Submit button styled with Izham's green auth-button */}
       {file && (
         <div>
           <button
             type="submit"
             className="auth-button"
+            disabled={isSubmitting}
             style={{ width: '100%', marginTop: '16px' }}
           >
-            Upload & Identify
+            {isSubmitting ? 'Processing...' : 'Upload & Identify'}
           </button>
         </div>
       )}

@@ -2,6 +2,8 @@
 import cors from 'cors';
 import dotenv from 'dotenv';
 import multer from 'multer';
+import jwt from 'jsonwebtoken';
+import { spawn } from 'child_process';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
@@ -39,11 +41,69 @@ const upload = multer({
   },
 });
 
+// Upload and identify bird photo using ml-engine/predict.py
+app.post('/api/sightings/identify', upload.single('photo'), async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ error: 'No photo uploaded.' });
+    }
+
+    const pythonCmd = process.env.PYTHON_BIN || 'python';
+    const scriptPath = path.join(__dirname, '..', 'ml-engine', 'predict.py');
+    const imagePath = req.file.path;
+
+    const stdout = await new Promise((resolve, reject) => {
+      const proc = spawn(pythonCmd, [scriptPath, imagePath], { windowsHide: true });
+      let out = '';
+      let errOut = '';
+
+      proc.stdout.on('data', (chunk) => {
+        out += chunk.toString();
+      });
+      proc.stderr.on('data', (chunk) => {
+        errOut += chunk.toString();
+      });
+      proc.on('error', reject);
+      proc.on('close', (code) => {
+        if (code !== 0) {
+          reject(new Error(errOut.trim() || `Python exited with code ${code}`));
+        } else {
+          resolve(out.trim());
+        }
+      });
+    });
+
+    const parsed = JSON.parse(stdout);
+    if (parsed?.error) {
+      return res.status(500).json({ error: parsed.error });
+    }
+
+    res.json({
+      filename: req.file.filename,
+      predictions: parsed,
+    });
+  } catch (err) {
+    console.error('Identify error:', err);
+    res.status(500).json({ error: 'Failed to identify bird photo.' });
+  }
+});
+
 app.get('/api/sightings', async (req, res) => {
   try {
-    const [rows] = await pool.query(`
+    const userId = Number(req.query.user_id);
+    const params = [];
+    let whereSql = '';
+
+    if (Number.isInteger(userId) && userId > 0) {
+      whereSql = 'WHERE s.user_id = ?';
+      params.push(userId);
+    }
+
+    const [rows] = await pool.query(
+      `
       SELECT
         s.sighting_id,
+        s.user_id,
         s.image_path,
         sp.common_name,
         sp.scientific_name,
@@ -56,8 +116,11 @@ app.get('/api/sightings', async (req, res) => {
         DATE_FORMAT(s.observed_at, '%Y-%m-%d %H:%i:%s') AS observed_at
       FROM Sightings s
       JOIN Species sp ON s.species_id = sp.species_id
+      ${whereSql}
       ORDER BY s.observed_at DESC
-    `);
+      `,
+      params
+    );
     res.json(rows);
   } catch (err) {
     console.error('Database query error:', err);
@@ -67,7 +130,7 @@ app.get('/api/sightings', async (req, res) => {
 
 app.post('/api/sightings', async (req, res) => {
   const {
-    user_id = 1,
+    user_id,
     species_name,
     scientific_name,
     image_path,
@@ -77,6 +140,32 @@ app.post('/api/sightings', async (req, res) => {
     city: bodyCity,
     state: bodyState,
   } = req.body;
+
+  // Prefer authenticated user ID from Bearer token if provided
+  let tokenUserId = null;
+  const authHeader = req.headers.authorization;
+  if (authHeader?.startsWith('Bearer ') && process.env.JWT_SECRET) {
+    try {
+      const payload = jwt.verify(authHeader.slice(7), process.env.JWT_SECRET);
+      const subId = Number(payload?.sub ?? payload?.user_id);
+      if (Number.isInteger(subId) && subId > 0) {
+        tokenUserId = subId;
+      }
+    } catch {
+      return res.status(401).json({ error: 'Invalid or expired authentication token.' });
+    }
+  }
+
+  const bodyUserId = Number(user_id);
+  const resolvedUserId = tokenUserId ?? bodyUserId;
+
+  if (!Number.isInteger(resolvedUserId) || resolvedUserId <= 0) {
+    return res.status(400).json({ error: 'Valid authenticated user_id is required.' });
+  }
+
+  if (tokenUserId && Number.isInteger(bodyUserId) && bodyUserId > 0 && bodyUserId !== tokenUserId) {
+    return res.status(403).json({ error: 'user_id does not match authenticated user.' });
+  }
 
   if (!species_name || !image_path || latitude == null || longitude == null) {
     return res.status(400).json({ error: 'Missing required sighting fields.' });
@@ -126,13 +215,14 @@ app.post('/api/sightings', async (req, res) => {
     const [result] = await pool.query(
       `INSERT INTO Sightings (user_id, species_id, image_path, confidence_score, latitude, longitude, city, state)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [user_id, speciesId, image_path, confidence_score, latitude, longitude, city, state]
+      [resolvedUserId, speciesId, image_path, confidence_score, latitude, longitude, city, state]
     );
 
     res.status(201).json({
       message: 'Sighting saved to database!',
       sighting_id: result.insertId,
       species_id: speciesId,
+      user_id: resolvedUserId,
       city,
       state,
     });
