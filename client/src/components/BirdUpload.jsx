@@ -1,7 +1,9 @@
+//import react hooks, auth context, and authentication stylesheet
 import { useState, useRef, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import '../styles/auth.css';
 
+//extract numeric user id from jwt payload safely
 function getTokenUserId(token) {
   if (!token) return null;
   try {
@@ -16,6 +18,7 @@ function getTokenUserId(token) {
   }
 }
 
+//parse fetch responses as json while surfacing readable errors
 async function parseJsonSafe(res, fallbackLabel) {
   const raw = await res.text();
   let data;
@@ -31,10 +34,12 @@ async function parseJsonSafe(res, fallbackLabel) {
 }
 
 export default function BirdUpload() {
+  //get authenticated user and token for api requests
   const { user, token } = useAuth();
   const tokenUserId = getTokenUserId(token);
   const currentUserId = tokenUserId ?? user?.user_id ?? user?.id ?? null;
 
+  //track selected photo, preview url, gps state, and identification status
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState(null);
   const [latitude, setLatitude] = useState('');
@@ -45,17 +50,29 @@ export default function BirdUpload() {
   const [topMatch, setTopMatch] = useState(null);
   const [saveStatus, setSaveStatus] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  //track desktop breakpoint so form, buttons, and labels scale up on laptops
+  const [isDesktop, setIsDesktop] = useState(() => window.innerWidth >= 768);
 
+  //store refs for hidden file inputs and pending gps lookup
   const cameraInputRef = useRef(null);
   const galleryInputRef = useRef(null);
   const gpsPromiseRef = useRef(null);
 
+  //listen for viewport changes to keep desktop sizing responsive
+  useEffect(() => {
+    const handleResize = () => setIsDesktop(window.innerWidth >= 768);
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  //revoke temporary object url when preview changes or unmounts
   useEffect(() => {
     return () => {
       if (preview) URL.revokeObjectURL(preview);
     };
   }, [preview]);
 
+  //capture current gps coordinates with manual fallback support
   const captureGPS = () => {
     const promise = new Promise((resolve, reject) => {
       if (!navigator.geolocation) {
@@ -92,6 +109,7 @@ export default function BirdUpload() {
     return promise;
   };
 
+  //update preview and trigger gps lookup when a photo is chosen
   const handleFileChange = (e) => {
     const selected = e.target.files?.[0];
     if (!selected) return;
@@ -108,6 +126,7 @@ export default function BirdUpload() {
     captureGPS().catch(() => {});
   };
 
+  //identify bird species via backend and save sighting record
   const handleUpload = async (e) => {
     e.preventDefault();
     if (isSubmitting) return;
@@ -180,7 +199,7 @@ export default function BirdUpload() {
           longitude: parseFloat(lng),
         }),
       });
-      const saveData = await parseJsonSafe(saveRes, 'Saving sighting');
+      await parseJsonSafe(saveRes, 'Saving sighting');
 
       setSaveStatus('✅ Saved to database');
     } catch (err) {
@@ -193,10 +212,26 @@ export default function BirdUpload() {
   return (
     <form
       onSubmit={handleUpload}
-      style={{ padding: '24px', maxWidth: '480px', margin: '0 auto', textAlign: 'center' }}
+      style={{
+        padding: isDesktop ? '36px 32px' : '24px',
+        maxWidth: isDesktop ? '680px' : '480px',
+        width: '100%',
+        margin: '0 auto',
+        textAlign: 'center',
+      }}
     >
-      <h2 style={{ textAlign: 'center', marginTop: 0 }}>Bird Identifier</h2>
+      {/*render section heading with larger desktop scale*/}
+      <h2
+        style={{
+          textAlign: 'center',
+          marginTop: 0,
+          fontSize: isDesktop ? '2rem' : '1.4rem',
+        }}
+      >
+        Bird Identifier
+      </h2>
 
+      {/*hidden file inputs for camera capture and gallery selection*/}
       <input
         ref={cameraInputRef}
         type="file"
@@ -213,12 +248,22 @@ export default function BirdUpload() {
         style={{ display: 'none' }}
       />
 
-      <div className="upload-btn-row">
+      {/*render primary photo action buttons scaled up for laptop readability*/}
+      <div
+        className="upload-btn-row"
+        style={{
+          gap: isDesktop ? '14px' : '10px',
+        }}
+      >
         <button
           type="button"
           className="auth-button upload-action-btn"
           disabled={isSubmitting}
           onClick={() => cameraInputRef.current.click()}
+          style={{
+            padding: isDesktop ? '14px 20px' : undefined,
+            fontSize: isDesktop ? '1.08rem' : undefined,
+          }}
         >
           📷 Take Photo
         </button>
@@ -227,23 +272,44 @@ export default function BirdUpload() {
           className="auth-button upload-action-btn"
           disabled={isSubmitting}
           onClick={() => galleryInputRef.current.click()}
+          style={{
+            padding: isDesktop ? '14px 20px' : undefined,
+            fontSize: isDesktop ? '1.08rem' : undefined,
+          }}
         >
           🖼️ Choose from Gallery
         </button>
       </div>
 
+      {/*render selected bird photo preview*/}
       {preview && (
         <div>
           <img
             src={preview}
             alt="Selected bird preview"
-            style={{ maxWidth: '100%', maxHeight: '320px', marginTop: '12px', borderRadius: '8px' }}
+            style={{
+              maxWidth: '100%',
+              maxHeight: isDesktop ? '420px' : '320px',
+              marginTop: isDesktop ? '18px' : '12px',
+              borderRadius: '8px',
+            }}
           />
         </div>
       )}
 
-      {gpsStatus && <p style={{ margin: '12px 0 6px', fontSize: '0.9rem' }}>{gpsStatus}</p>}
+      {/*render gps capture feedback text*/}
+      {gpsStatus && (
+        <p
+          style={{
+            margin: isDesktop ? '16px 0 8px' : '12px 0 6px',
+            fontSize: isDesktop ? '1.05rem' : '0.9rem',
+          }}
+        >
+          {gpsStatus}
+        </p>
+      )}
 
+      {/*render manual coordinate inputs when gps lookup fails*/}
       {gpsFailed && (
         <div style={{ marginTop: '8px', display: 'flex', gap: '8px', justifyContent: 'center' }}>
           <input
@@ -252,7 +318,11 @@ export default function BirdUpload() {
             placeholder="Latitude"
             value={latitude}
             onChange={(e) => setLatitude(e.target.value)}
-            style={{ width: '45%' }}
+            style={{
+              width: '45%',
+              padding: isDesktop ? '12px 14px' : undefined,
+              fontSize: isDesktop ? '1rem' : undefined,
+            }}
           />
           <input
             type="number"
@@ -260,42 +330,72 @@ export default function BirdUpload() {
             placeholder="Longitude"
             value={longitude}
             onChange={(e) => setLongitude(e.target.value)}
-            style={{ width: '45%' }}
+            style={{
+              width: '45%',
+              padding: isDesktop ? '12px 14px' : undefined,
+              fontSize: isDesktop ? '1rem' : undefined,
+            }}
           />
         </div>
       )}
 
+      {/*render submit button once a photo is selected*/}
       {file && (
         <div>
           <button
             type="submit"
             className="auth-button"
             disabled={isSubmitting}
-            style={{ width: '100%', marginTop: '16px' }}
+            style={{
+              width: '100%',
+              marginTop: isDesktop ? '20px' : '16px',
+              padding: isDesktop ? '14px 20px' : undefined,
+              fontSize: isDesktop ? '1.08rem' : undefined,
+            }}
           >
             {isSubmitting ? 'Processing...' : 'Upload & Identify'}
           </button>
         </div>
       )}
 
-      {status && <p>{status}</p>}
+      {/*render request or validation status message*/}
+      {status && (
+        <p style={{ fontSize: isDesktop ? '1.05rem' : undefined }}>
+          {status}
+        </p>
+      )}
 
+      {/*render identified bird result card*/}
       {topMatch && (
         <div
           style={{
             marginTop: '16px',
-            padding: '16px',
+            padding: isDesktop ? '22px' : '16px',
             borderRadius: '8px',
             border: '1px solid #444',
           }}
         >
-          <p style={{ margin: '0 0 6px', fontSize: '0.85rem', opacity: 0.8 }}>
+          <p
+            style={{
+              margin: '0 0 6px',
+              fontSize: isDesktop ? '1rem' : '0.85rem',
+              opacity: 0.8,
+            }}
+          >
             Identified Bird
           </p>
-          <h3 style={{ margin: '0 0 4px' }}>{topMatch.species}</h3>
-          <p style={{ margin: '0 0 10px' }}>Confidence: {topMatch.confidence}%</p>
+          <h3 style={{ margin: '0 0 4px', fontSize: isDesktop ? '1.5rem' : undefined }}>
+            {topMatch.species}
+          </h3>
+          <p style={{ margin: '0 0 10px', fontSize: isDesktop ? '1.1rem' : undefined }}>
+            Confidence: {topMatch.confidence}%
+          </p>
 
-          {saveStatus && <p style={{ margin: 0 }}>{saveStatus}</p>}
+          {saveStatus && (
+            <p style={{ margin: 0, fontSize: isDesktop ? '1.05rem' : undefined }}>
+              {saveStatus}
+            </p>
+          )}
         </div>
       )}
     </form>

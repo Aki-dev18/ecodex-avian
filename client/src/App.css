@@ -368,3 +368,63 @@
   background: #edf3ed;
   border-style: dashed;
 }
+
+/* Scale EcoDex floating button, modal, badges, and species cards up on laptop viewports */
+@media (min-width: 768px) {
+  .dex-button {
+    right: 32px;
+    bottom: 32px;
+    width: 80px;
+    height: 80px;
+  }
+
+  .dex-modal-card {
+    max-width: 1040px;
+    padding: 32px 36px;
+  }
+
+  .dex-modal-header h2 {
+    font-size: 28px;
+  }
+
+  .dex-close-button {
+    width: 44px;
+    height: 44px;
+    font-size: 26px;
+  }
+
+  .dex-quest {
+    padding: 20px 24px;
+    font-size: 17px;
+  }
+
+  .dex-badge > p {
+    font-size: 20px;
+  }
+
+  .badge-grid {
+    grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
+    gap: 20px;
+  }
+
+  .badge-card {
+    padding: 20px 18px;
+    font-size: 16px;
+  }
+
+  .badge-image {
+    width: 92px;
+    height: 92px;
+  }
+
+  .dex-grid {
+    grid-template-columns: repeat(auto-fill, minmax(245px, 1fr));
+    gap: 18px;
+  }
+
+  .dex-card {
+    padding: 18px;
+    font-size: 16px;
+    line-height: 1.55;
+  }
+}

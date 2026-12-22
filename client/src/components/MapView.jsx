@@ -12,12 +12,14 @@ function MapView() {
   const { user, token } = useAuth();
   const currentUserId = user?.user_id ?? user?.id ?? null;
 
-  //track map overlay, bottom drawer height, and user gps states
+  //track map overlay, bottom drawer height, user gps states, and desktop viewport
   const [isMapOpen, setIsMapOpen] = useState(false);
   const [drawerHeight, setDrawerHeight] = useState(240);
   const [isDragging, setIsDragging] = useState(false);
   const [userCoords, setUserCoords] = useState(null);
   const [locating, setLocating] = useState(false);
+  //track desktop breakpoint so buttons, icons, and drawer text scale cleanly on laptops
+  const [isDesktop, setIsDesktop] = useState(() => window.innerWidth >= 768);
 
   //track fetched sightings, loading/error states, and accordion selections
   const [sightings, setSightings] = useState([]);
@@ -38,6 +40,13 @@ function MapView() {
   const birdMarkerRef = useRef(null);
   const watchIdRef = useRef(null);
   const hasInitialCenterRef = useRef(false);
+
+  //listen for window resize to keep desktop scaling responsive
+  useEffect(() => {
+    const handleResize = () => setIsDesktop(window.innerWidth >= 768);
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
 
   //clear selected pin and photo preview when switching accounts
   useEffect(() => {
@@ -378,11 +387,11 @@ function MapView() {
               zIndex: 1000,
             }}
           >
-            {/*render drag handle bar*/}
+            {/*render drag handle bar with larger desktop dimensions*/}
             <div
               onPointerDown={handlePointerDown}
               style={{
-                height: '44px',
+                height: isDesktop ? '52px' : '44px',
                 backgroundColor: '#a7e888',
                 display: 'flex',
                 alignItems: 'center',
@@ -396,8 +405,8 @@ function MapView() {
               {/*render white pill indicator*/}
               <div
                 style={{
-                  width: '120px',
-                  height: '10px',
+                  width: isDesktop ? '150px' : '120px',
+                  height: isDesktop ? '12px' : '10px',
                   backgroundColor: '#ffffff',
                   borderRadius: '999px',
                 }}
@@ -409,10 +418,10 @@ function MapView() {
               style={{
                 flex: 1,
                 overflowY: 'auto',
-                padding: '12px 16px 24px',
+                padding: isDesktop ? '16px 24px 28px' : '12px 16px 24px',
                 display: 'flex',
                 flexDirection: 'column',
-                gap: '10px',
+                gap: isDesktop ? '12px' : '10px',
               }}
             >
               {/*display total count and clear pin button when sighting is active*/}
@@ -424,7 +433,13 @@ function MapView() {
                   padding: '0 2px',
                 }}
               >
-                <span style={{ fontSize: '13px', fontWeight: '700', color: '#334155' }}>
+                <span
+                  style={{
+                    fontSize: isDesktop ? '16px' : '13px',
+                    fontWeight: '700',
+                    color: '#334155',
+                  }}
+                >
                   SCANNED LOCATIONS ({sightings.length})
                 </span>
                 {selectedSighting && (
@@ -435,8 +450,8 @@ function MapView() {
                       color: '#ffffff',
                       border: 'none',
                       borderRadius: '999px',
-                      padding: '4px 10px',
-                      fontSize: '12px',
+                      padding: isDesktop ? '6px 14px' : '4px 10px',
+                      fontSize: isDesktop ? '14px' : '12px',
                       fontWeight: '600',
                       cursor: 'pointer',
                     }}
@@ -448,7 +463,14 @@ function MapView() {
 
               {/*display loading message while fetching*/}
               {loadingSightings && (
-                <div style={{ textAlign: 'center', color: '#475569', fontSize: '13px', padding: '12px' }}>
+                <div
+                  style={{
+                    textAlign: 'center',
+                    color: '#475569',
+                    fontSize: isDesktop ? '15px' : '13px',
+                    padding: '12px',
+                  }}
+                >
                   Loading sightings from MySQL...
                 </div>
               )}
@@ -461,7 +483,7 @@ function MapView() {
                     color: '#991b1b',
                     padding: '10px 12px',
                     borderRadius: '8px',
-                    fontSize: '12.5px',
+                    fontSize: isDesktop ? '14px' : '12.5px',
                   }}
                 >
                   {fetchError}
@@ -470,7 +492,14 @@ function MapView() {
 
               {/*display empty state when no records exist*/}
               {!loadingSightings && !fetchError && sightings.length === 0 && (
-                <div style={{ textAlign: 'center', color: '#475569', fontSize: '13px', padding: '12px' }}>
+                <div
+                  style={{
+                    textAlign: 'center',
+                    color: '#475569',
+                    fontSize: isDesktop ? '15px' : '13px',
+                    padding: '12px',
+                  }}
+                >
                   No bird sightings recorded yet.
                 </div>
               )}
@@ -500,23 +529,29 @@ function MapView() {
                         backgroundColor: '#2e7d32',
                         color: '#ffffff',
                         border: 'none',
-                        padding: '12px 14px',
+                        padding: isDesktop ? '16px 20px' : '12px 14px',
                         display: 'flex',
                         justifyContent: 'space-between',
                         alignItems: 'center',
                         fontWeight: '700',
-                        fontSize: '15px',
+                        fontSize: isDesktop ? '18px' : '15px',
                         cursor: 'pointer',
                       }}
                     >
                       {/*group state name and sighting count together on the left*/}
                       <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                         <span>{stateName}</span>
-                        <span style={{ fontSize: '13px', fontWeight: '500', opacity: 0.9 }}>
+                        <span
+                          style={{
+                            fontSize: isDesktop ? '15px' : '13px',
+                            fontWeight: '500',
+                            opacity: 0.9,
+                          }}
+                        >
                           • {stateCount} {stateCount === 1 ? 'sighting' : 'sightings'}
                         </span>
                       </span>
-                      <span style={{ fontSize: '13px', opacity: 0.9 }}>
+                      <span style={{ fontSize: isDesktop ? '15px' : '13px', opacity: 0.9 }}>
                         {isStateOpen ? '▲' : '▼'}
                       </span>
                     </button>
@@ -526,7 +561,7 @@ function MapView() {
                       <div
                         style={{
                           backgroundColor: '#e2e8f0',
-                          padding: '8px',
+                          padding: isDesktop ? '10px' : '8px',
                           display: 'flex',
                           flexDirection: 'column',
                           gap: '8px',
@@ -553,23 +588,28 @@ function MapView() {
                                   backgroundColor: '#95d5b2',
                                   color: '#1b4332',
                                   border: 'none',
-                                  padding: '9px 12px',
+                                  padding: isDesktop ? '12px 16px' : '9px 12px',
                                   display: 'flex',
                                   justifyContent: 'space-between',
                                   alignItems: 'center',
                                   fontWeight: '600',
-                                  fontSize: '14px',
+                                  fontSize: isDesktop ? '16px' : '14px',
                                   cursor: 'pointer',
                                 }}
                               >
                                 {/*group city name and record count together on the left*/}
                                 <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                                   <span>{cityName}</span>
-                                  <span style={{ fontSize: '12px', fontWeight: '600' }}>
+                                  <span
+                                    style={{
+                                      fontSize: isDesktop ? '14px' : '12px',
+                                      fontWeight: '600',
+                                    }}
+                                  >
                                     ({records.length})
                                   </span>
                                 </span>
-                                <span style={{ fontSize: '12px' }}>
+                                <span style={{ fontSize: isDesktop ? '14px' : '12px' }}>
                                   {isCityOpen ? '▲' : '▼'}
                                 </span>
                               </button>
@@ -601,7 +641,7 @@ function MapView() {
                                         style={{
                                           width: '100%',
                                           textAlign: 'left',
-                                          padding: '10px 12px',
+                                          padding: isDesktop ? '14px 16px' : '10px 12px',
                                           borderBottom: '1px solid #f1f5f9',
                                           backgroundColor: isSelected ? '#fef9c3' : '#ffffff',
                                           cursor: 'pointer',
@@ -616,7 +656,7 @@ function MapView() {
                                           <div
                                             style={{
                                               fontWeight: '700',
-                                              fontSize: '13.5px',
+                                              fontSize: isDesktop ? '16px' : '13.5px',
                                               color: '#1e293b',
                                             }}
                                           >
@@ -625,7 +665,7 @@ function MapView() {
                                           </div>
                                           <div
                                             style={{
-                                              fontSize: '11.5px',
+                                              fontSize: isDesktop ? '13.5px' : '11.5px',
                                               color: '#64748b',
                                               fontStyle: 'italic',
                                             }}
@@ -638,11 +678,11 @@ function MapView() {
                                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                                           <span
                                             style={{
-                                              fontSize: '12px',
+                                              fontSize: isDesktop ? '14px' : '12px',
                                               fontWeight: '700',
                                               color: '#2e7d32',
                                               backgroundColor: '#d8f3dc',
-                                              padding: '3px 8px',
+                                              padding: isDesktop ? '4px 12px' : '3px 8px',
                                               borderRadius: '999px',
                                             }}
                                           >
@@ -662,8 +702,8 @@ function MapView() {
                                               border: '1px solid #cbd5e1',
                                               backgroundColor: '#ffffff',
                                               borderRadius: '999px',
-                                              padding: '2px 8px',
-                                              fontSize: '13px',
+                                              padding: isDesktop ? '4px 10px' : '2px 8px',
+                                              fontSize: isDesktop ? '15px' : '13px',
                                               lineHeight: 1.2,
                                               cursor: 'pointer',
                                             }}
@@ -708,10 +748,10 @@ function MapView() {
                 style={{
                   position: 'relative',
                   width: '100%',
-                  maxWidth: '340px',
+                  maxWidth: isDesktop ? '420px' : '340px',
                   backgroundColor: '#ffffff',
                   borderRadius: '14px',
-                  padding: '16px',
+                  padding: isDesktop ? '20px' : '16px',
                   boxShadow: '0 12px 32px rgba(0, 0, 0, 0.25)',
                   textAlign: 'center',
                 }}
@@ -725,13 +765,13 @@ function MapView() {
                     position: 'absolute',
                     top: '10px',
                     right: '10px',
-                    width: '28px',
-                    height: '28px',
+                    width: isDesktop ? '32px' : '28px',
+                    height: isDesktop ? '32px' : '28px',
                     borderRadius: '50%',
                     border: '1px solid #cbd5e1',
                     backgroundColor: '#ffffff',
                     color: '#1e293b',
-                    fontSize: '14px',
+                    fontSize: isDesktop ? '16px' : '14px',
                     fontWeight: '700',
                     cursor: 'pointer',
                     display: 'flex',
@@ -748,7 +788,7 @@ function MapView() {
                   alt={photoModalSighting.common_name}
                   style={{
                     width: '100%',
-                    maxHeight: '220px',
+                    maxHeight: isDesktop ? '260px' : '220px',
                     objectFit: 'cover',
                     borderRadius: '10px',
                     marginTop: '12px',
@@ -757,10 +797,23 @@ function MapView() {
                 />
 
                 {/*render bird common and scientific name below photo*/}
-                <h3 style={{ margin: '12px 0 4px', fontSize: '16px', color: '#1e293b' }}>
+                <h3
+                  style={{
+                    margin: '12px 0 4px',
+                    fontSize: isDesktop ? '18px' : '16px',
+                    color: '#1e293b',
+                  }}
+                >
                   {photoModalSighting.common_name}
                 </h3>
-                <p style={{ margin: 0, fontSize: '12.5px', fontStyle: 'italic', color: '#64748b' }}>
+                <p
+                  style={{
+                    margin: 0,
+                    fontSize: isDesktop ? '14px' : '12.5px',
+                    fontStyle: 'italic',
+                    color: '#64748b',
+                  }}
+                >
                   {photoModalSighting.scientific_name}
                 </p>
               </div>
@@ -769,20 +822,26 @@ function MapView() {
         </div>
       )}
 
-      {/*render floating compass toggle button*/}
+      {/*render floating compass toggle button scaled up for desktop*/}
       <button
         onClick={() => setIsMapOpen(!isMapOpen)}
         aria-label="Toggle Map"
         style={{
           position: 'fixed',
-          right: '24px',
-          bottom: isMapOpen ? 'calc(100dvh - 136px)' : '24px',
-          width: '64px',
-          height: '64px',
+          right: isDesktop ? '32px' : '24px',
+          bottom: isMapOpen
+            ? isDesktop
+              ? 'calc(100dvh - 156px)'
+              : 'calc(100dvh - 136px)'
+            : isDesktop
+            ? '32px'
+            : '24px',
+          width: isDesktop ? '80px' : '64px',
+          height: isDesktop ? '80px' : '64px',
           borderRadius: '50%',
           backgroundColor: '#68d354',
           border: 'none',
-          fontSize: '36px',
+          fontSize: isDesktop ? '44px' : '36px',
           lineHeight: 1,
           cursor: 'pointer',
           display: 'flex',
@@ -797,7 +856,7 @@ function MapView() {
         🧭
       </button>
 
-      {/*render floating gps recenter button when map is open*/}
+      {/*render floating gps recenter button scaled up for desktop when map is open*/}
       {isMapOpen && (
         <button
           onClick={handleRecenter}
@@ -805,14 +864,14 @@ function MapView() {
           title="Recenter on my location"
           style={{
             position: 'fixed',
-            right: '28px',
-            top: '148px',
-            width: '56px',
-            height: '56px',
+            right: isDesktop ? '36px' : '28px',
+            top: isDesktop ? '176px' : '148px',
+            width: isDesktop ? '72px' : '56px',
+            height: isDesktop ? '72px' : '56px',
             borderRadius: '50%',
             backgroundColor: '#a7e888',
             border: 'none',
-            fontSize: '28px',
+            fontSize: isDesktop ? '36px' : '28px',
             lineHeight: 1,
             cursor: 'pointer',
             display: 'flex',

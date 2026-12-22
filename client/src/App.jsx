@@ -113,31 +113,31 @@ function AppContent() {
   }, []);
 
   const { caughtMap, questTargets, badge } = useMemo(() => {
-  const validID = new Set(species.map((s) => s.speciesID ?? s.species_id));
-  const filteredDex =
-    validID.size > 0
-      ? userDex.filter((entry) => {
-          const sid = entry.speciesID ?? entry.species_id;
-          return sid != null && validID.has(sid);
-        })
-      : userDex;
+    const validID = new Set(species.map((s) => s.speciesID ?? s.species_id));
+    const filteredDex =
+      validID.size > 0
+        ? userDex.filter((entry) => {
+            const sid = entry.speciesID ?? entry.species_id;
+            return sid != null && validID.has(sid);
+          })
+        : userDex;
 
-  const map = new Map(
-    filteredDex
-      .map((entry) => [entry.speciesID ?? entry.species_id, entry])
-      .filter(([sid]) => sid != null)
-  );
+    const map = new Map(
+      filteredDex
+        .map((entry) => [entry.speciesID ?? entry.species_id, entry])
+        .filter(([sid]) => sid != null)
+    );
 
-  const undiscovered = species.filter(
-    (sp) => !map.has(sp.speciesID ?? sp.species_id)
-  );
+    const undiscovered = species.filter(
+      (sp) => !map.has(sp.speciesID ?? sp.species_id)
+    );
 
-  return {
-    caughtMap: map,
-    questTargets: pickRandomUnique(undiscovered, 3),
-    badge: badgeTier(map.size, species.length),
-  };
-}, [species, userDex]);
+    return {
+      caughtMap: map,
+      questTargets: pickRandomUnique(undiscovered, 3),
+      badge: badgeTier(map.size, species.length),
+    };
+  }, [species, userDex]);
 
   if (loading) {
     return (
@@ -176,6 +176,7 @@ function AppContent() {
         aria-modal="true"
         aria-labelledby="dexModalTitle"
       >
+        {/*rely on App.css media queries for responsive modal sizing*/}
         <div className="dex-modal-card" onClick={(e) => e.stopPropagation()}>
           <div className="dex-modal-header">
             <h2 id="dexModalTitle">EcoDex</h2>

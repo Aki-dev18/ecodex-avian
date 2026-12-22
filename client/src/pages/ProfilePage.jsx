@@ -11,6 +11,15 @@ export default function ProfilePage({ onLogout }) {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  // Track desktop breakpoint so profile typography and controls scale up on laptops
+  const [isDesktop, setIsDesktop] = useState(() => window.innerWidth >= 768);
+
+  // Listen for viewport resize to keep desktop scaling responsive
+  useEffect(() => {
+    const handleResize = () => setIsDesktop(window.innerWidth >= 768);
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
 
   // Keep the input box in sync if user data loads or updates
   useEffect(() => {
@@ -47,29 +56,75 @@ export default function ProfilePage({ onLogout }) {
 
   return (
     <div className="auth-container">
-      <div className="auth-card">
-        <h2>My Profile</h2>
-        <p className="auth-subtitle">{user.email}</p>
+      {/* Scale profile card max-width and padding for laptop screens */}
+      <div
+        className="auth-card"
+        style={{
+          maxWidth: isDesktop ? '520px' : undefined,
+          padding: isDesktop ? '44px' : undefined,
+        }}
+      >
+        <h2 style={{ fontSize: isDesktop ? '1.85rem' : undefined }}>My Profile</h2>
+        <p
+          className="auth-subtitle"
+          style={{ fontSize: isDesktop ? '1.05rem' : undefined }}
+        >
+          {user.email}
+        </p>
 
         {/* Birdwatching stats from authRoutes.js (GET /api/auth/me) */}
-        <div className="profile-stats">
-          <div className="stat-box">
-            <span className="stat-number">{user.total_sightings ?? 0}</span>
-            <span className="stat-label">Sightings</span>
+        <div className="profile-stats" style={{ gap: isDesktop ? '16px' : undefined }}>
+          <div className="stat-box" style={{ padding: isDesktop ? '18px' : undefined }}>
+            <span
+              className="stat-number"
+              style={{ fontSize: isDesktop ? '2rem' : undefined }}
+            >
+              {user.total_sightings ?? 0}
+            </span>
+            <span
+              className="stat-label"
+              style={{ fontSize: isDesktop ? '0.95rem' : undefined }}
+            >
+              Sightings
+            </span>
           </div>
-          <div className="stat-box">
-            <span className="stat-number">{user.species_unlocked ?? 0}</span>
-            <span className="stat-label">Species Unlocked</span>
+          <div className="stat-box" style={{ padding: isDesktop ? '18px' : undefined }}>
+            <span
+              className="stat-number"
+              style={{ fontSize: isDesktop ? '2rem' : undefined }}
+            >
+              {user.species_unlocked ?? 0}
+            </span>
+            <span
+              className="stat-label"
+              style={{ fontSize: isDesktop ? '0.95rem' : undefined }}
+            >
+              Species Unlocked
+            </span>
           </div>
         </div>
 
         {/* Success / Error feedback */}
-        {error && <div className="auth-error">{error}</div>}
-        {message && <div className="auth-success">{message}</div>}
+        {error && (
+          <div
+            className="auth-error"
+            style={{ fontSize: isDesktop ? '1rem' : undefined }}
+          >
+            {error}
+          </div>
+        )}
+        {message && (
+          <div
+            className="auth-success"
+            style={{ fontSize: isDesktop ? '1rem' : undefined }}
+          >
+            {message}
+          </div>
+        )}
 
         {/* Edit username form */}
         <form onSubmit={handleSave} className="auth-form">
-          <label>
+          <label style={{ fontSize: isDesktop ? '1rem' : undefined }}>
             Username
             <input
               type="text"
@@ -77,10 +132,22 @@ export default function ProfilePage({ onLogout }) {
               onChange={(e) => setNewUsername(e.target.value)}
               maxLength={50}
               required
+              style={{
+                padding: isDesktop ? '13px 15px' : undefined,
+                fontSize: isDesktop ? '1.05rem' : undefined,
+              }}
             />
           </label>
 
-          <button type="submit" className="auth-button" disabled={saving}>
+          <button
+            type="submit"
+            className="auth-button"
+            disabled={saving}
+            style={{
+              padding: isDesktop ? '14px 18px' : undefined,
+              fontSize: isDesktop ? '1.1rem' : undefined,
+            }}
+          >
             {saving ? 'Saving...' : 'Save Username'}
           </button>
         </form>
@@ -89,6 +156,10 @@ export default function ProfilePage({ onLogout }) {
           type="button"
           className="auth-button logout-button"
           onClick={handleLogoutClick}
+          style={{
+            padding: isDesktop ? '14px 18px' : undefined,
+            fontSize: isDesktop ? '1.1rem' : undefined,
+          }}
         >
           Log Out
         </button>
