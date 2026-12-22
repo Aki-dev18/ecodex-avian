@@ -499,21 +499,23 @@ function MapView({ currentUserID: propUserId }) {
             }}
           />
 
-          {/*render floating green-themed community radar toggle and radius filter pill*/}
+          {/*render floating green community radar pill docked right above the drawer*/}
           <div
             style={{
               position: 'fixed',
-              top: isDesktop ? '20px' : '14px',
-              left: isDesktop ? '64px' : '54px',
+              bottom: `calc(${drawerHeight}px + ${isDesktop ? '14px' : '12px'})`,
+              left: '50%',
+              transform: 'translateX(-50%)',
               backgroundColor: 'rgba(240, 253, 244, 0.96)',
               border: '1.5px solid #95d5b2',
               borderRadius: '999px',
-              padding: isDesktop ? '7px 12px' : '5px 9px',
-              boxShadow: '0 4px 14px rgba(27, 67, 50, 0.16)',
+              padding: isDesktop ? '7px 14px' : '5px 10px',
+              boxShadow: '0 4px 14px rgba(27, 67, 50, 0.18)',
               display: 'flex',
               alignItems: 'center',
               gap: isDesktop ? '8px' : '6px',
-              zIndex: 1100,
+              transition: isDragging ? 'none' : 'bottom 0.2s ease',
+              zIndex: 1001,
             }}
           >
             <button
@@ -522,11 +524,12 @@ function MapView({ currentUserID: propUserId }) {
               style={{
                 border: 'none',
                 borderRadius: '999px',
-                padding: isDesktop ? '5px 12px' : '4px 9px',
+                padding: isDesktop ? '5px 12px' : '4px 10px',
                 backgroundColor: showCommunityRadar ? '#2e7d32' : '#d8f3dc',
                 color: showCommunityRadar ? '#ffffff' : '#1b4332',
                 fontWeight: '700',
-                fontSize: isDesktop ? '13.5px' : '11.5px',
+                fontSize: isDesktop ? '13.5px' : '12px',
+                whiteSpace: 'nowrap',
                 cursor: 'pointer',
                 display: 'flex',
                 alignItems: 'center',
@@ -547,7 +550,7 @@ function MapView({ currentUserID: propUserId }) {
                 style={{
                   border: '1px solid #95d5b2',
                   borderRadius: '999px',
-                  padding: isDesktop ? '4px 10px' : '3px 7px',
+                  padding: isDesktop ? '4px 10px' : '3px 8px',
                   fontSize: isDesktop ? '13px' : '11.5px',
                   fontWeight: '600',
                   color: '#1b4332',
