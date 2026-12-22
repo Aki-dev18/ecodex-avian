@@ -32,6 +32,12 @@ function MapView({ currentUserID: propUserId }) {
   //track which sighting photo is open in the preview popup modal
   const [photoModalSighting, setPhotoModalSighting] = useState(null);
 
+  //track state-level bird info modal and per-state response cache
+  const [stateInfoModal, setStateInfoModal] = useState(null);
+  const [loadingStateInfo, setLoadingStateInfo] = useState(false);
+  const [stateInfoError, setStateInfoError] = useState(null);
+  const stateInfoCacheRef = useRef({});
+
   //track anonymous community radar sightings, visibility toggle, and scan radius
   const [communitySightings, setCommunitySightings] = useState([]);
   const [showCommunityRadar, setShowCommunityRadar] = useState(true);
@@ -56,10 +62,11 @@ function MapView({ currentUserID: propUserId }) {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  //clear selected pin and photo preview when switching accounts
+  //clear selected pin, photo preview, and state info modal when switching accounts
   useEffect(() => {
     setSelectedSighting(null);
     setPhotoModalSighting(null);
+    setStateInfoModal(null);
   }, [currentUserId]);
 
   //determine center coordinates for community radar radius filtering
@@ -460,6 +467,47 @@ function MapView({ currentUserID: propUserId }) {
     setExpandedCities((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
+  //open state bird info popup and fetch summary from State_Bird_Info if not cached
+  const handleOpenStateInfo = async (e, stateName) => {
+    e.stopPropagation();
+    setStateInfoError(null);
+
+    const cacheKey = stateName.trim().toLowerCase();
+    if (stateInfoCacheRef.current[cacheKey]) {
+      setStateInfoModal(stateInfoCacheRef.current[cacheKey]);
+      return;
+    }
+
+    setStateInfoModal({
+      state_name: stateName,
+      living_conditions_summary: '',
+      common_birds_summary: '',
+    });
+    setLoadingStateInfo(true);
+
+    try {
+      const res = await fetch(
+        `${API_BASE_URL}/api/state-info/${encodeURIComponent(stateName)}`,
+        {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        }
+      );
+
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error(errBody.error || `No regional profile available for ${stateName}.`);
+      }
+
+      const data = await res.json();
+      stateInfoCacheRef.current[cacheKey] = data;
+      setStateInfoModal(data);
+    } catch (err) {
+      setStateInfoError(err.message || `Could not load info for ${stateName}.`);
+    } finally {
+      setLoadingStateInfo(false);
+    }
+  };
+
   //select or deselect sighting record and lower drawer to reveal pin
   const handleSelectSighting = (sighting) => {
     if (selectedSighting?.sighting_id === sighting.sighting_id) {
@@ -718,15 +766,23 @@ function MapView({ currentUserID: propUserId }) {
                       boxShadow: '0 2px 6px rgba(0,0,0,0.08)',
                     }}
                   >
-                    {/*render state header button matching login button green with left-aligned count*/}
-                    <button
+                    {/*render state header bar with left-aligned count and (i) info trigger*/}
+                    <div
                       onClick={() => toggleState(stateName)}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          toggleState(stateName);
+                        }
+                      }}
                       style={{
                         width: '100%',
+                        boxSizing: 'border-box',
                         backgroundColor: '#2e7d32',
                         color: '#ffffff',
-                        border: 'none',
-                        padding: isDesktop ? '16px 20px' : '12px 14px',
+                        padding: isDesktop ? '14px 20px' : '11px 14px',
                         display: 'flex',
                         justifyContent: 'space-between',
                         alignItems: 'center',
@@ -735,8 +791,15 @@ function MapView({ currentUserID: propUserId }) {
                         cursor: 'pointer',
                       }}
                     >
-                      {/*group state name and sighting count together on the left*/}
-                      <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      {/*group state name, sighting count, and (i) button together on the left*/}
+                      <span
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '8px',
+                          flexWrap: 'wrap',
+                        }}
+                      >
                         <span>{stateName}</span>
                         <span
                           style={{
@@ -747,11 +810,37 @@ function MapView({ currentUserID: propUserId }) {
                         >
                           • {stateCount} {stateCount === 1 ? 'sighting' : 'sightings'}
                         </span>
+                        <button
+                          type="button"
+                          title={`Bird & habitat info for ${stateName}`}
+                          aria-label={`Bird and habitat info for ${stateName}`}
+                          onClick={(e) => handleOpenStateInfo(e, stateName)}
+                          style={{
+                            width: isDesktop ? '26px' : '22px',
+                            height: isDesktop ? '26px' : '22px',
+                            borderRadius: '50%',
+                            border: '1.5px solid #a7e888',
+                            backgroundColor: '#1b4332',
+                            color: '#d8f3dc',
+                            fontFamily: 'Georgia, serif',
+                            fontStyle: 'italic',
+                            fontWeight: '700',
+                            fontSize: isDesktop ? '14px' : '12px',
+                            lineHeight: 1,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            cursor: 'pointer',
+                            padding: 0,
+                          }}
+                        >
+                          i
+                        </button>
                       </span>
                       <span style={{ fontSize: isDesktop ? '15px' : '13px', opacity: 0.9 }}>
                         {isStateOpen ? '▲' : '▼'}
                       </span>
-                    </button>
+                    </div>
 
                     {/*render city subgroups when state is expanded*/}
                     {isStateOpen && (
@@ -923,6 +1012,176 @@ function MapView({ currentUserID: propUserId }) {
               })}
             </div>
           </div>
+
+          {/*render state avian overview popup modal when (i) button is clicked*/}
+          {stateInfoModal && (
+            <div
+              onClick={() => setStateInfoModal(null)}
+              style={{
+                position: 'fixed',
+                inset: 0,
+                backgroundColor: 'rgba(15, 23, 42, 0.55)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: '16px',
+                zIndex: 1200,
+              }}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  position: 'relative',
+                  width: '100%',
+                  maxWidth: isDesktop ? '460px' : '350px',
+                  backgroundColor: '#ffffff',
+                  border: '2px solid #95d5b2',
+                  borderRadius: '16px',
+                  padding: isDesktop ? '22px' : '18px',
+                  boxShadow: '0 14px 36px rgba(27, 67, 50, 0.28)',
+                  textAlign: 'left',
+                }}
+              >
+                {/*close button in top-right corner*/}
+                <button
+                  type="button"
+                  onClick={() => setStateInfoModal(null)}
+                  aria-label="Close state bird info"
+                  style={{
+                    position: 'absolute',
+                    top: '12px',
+                    right: '12px',
+                    width: isDesktop ? '32px' : '28px',
+                    height: isDesktop ? '32px' : '28px',
+                    borderRadius: '50%',
+                    border: '1px solid #cbd5e1',
+                    backgroundColor: '#f8fafc',
+                    color: '#1e293b',
+                    fontSize: isDesktop ? '15px' : '13px',
+                    fontWeight: '700',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  ✕
+                </button>
+
+                <div
+                  style={{
+                    fontSize: '11px',
+                    fontWeight: '700',
+                    letterSpacing: '0.6px',
+                    textTransform: 'uppercase',
+                    color: '#2e7d32',
+                  }}
+                >
+                  Regional Avian Guide
+                </div>
+                <h3
+                  style={{
+                    margin: '4px 0 14px',
+                    fontSize: isDesktop ? '20px' : '18px',
+                    color: '#1b4332',
+                  }}
+                >
+                  {stateInfoModal.state_name}
+                </h3>
+
+                {loadingStateInfo ? (
+                  <div
+                    style={{
+                      padding: '16px 0',
+                      color: '#475569',
+                      fontSize: isDesktop ? '14.5px' : '13px',
+                    }}
+                  >
+                    Loading regional habitat data...
+                  </div>
+                ) : stateInfoError ? (
+                  <div
+                    style={{
+                      backgroundColor: '#f0fdf4',
+                      border: '1px solid #bbf7d0',
+                      color: '#166534',
+                      padding: '12px',
+                      borderRadius: '10px',
+                      fontSize: isDesktop ? '14px' : '13px',
+                    }}
+                  >
+                    {stateInfoError}
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                    {stateInfoModal.living_conditions_summary && (
+                      <div
+                        style={{
+                          backgroundColor: '#f0fdf4',
+                          border: '1px solid #bbf7d0',
+                          borderRadius: '10px',
+                          padding: isDesktop ? '12px 14px' : '10px 12px',
+                        }}
+                      >
+                        <div
+                          style={{
+                            fontSize: isDesktop ? '13px' : '12px',
+                            fontWeight: '700',
+                            color: '#1b4332',
+                            marginBottom: '4px',
+                          }}
+                        >
+                          🌿 Living Conditions & Habitat
+                        </div>
+                        <p
+                          style={{
+                            margin: 0,
+                            fontSize: isDesktop ? '14px' : '13px',
+                            lineHeight: 1.5,
+                            color: '#334155',
+                          }}
+                        >
+                          {stateInfoModal.living_conditions_summary}
+                        </p>
+                      </div>
+                    )}
+
+                    {stateInfoModal.common_birds_summary && (
+                      <div
+                        style={{
+                          backgroundColor: '#f8fafc',
+                          border: '1px solid #e2e8f0',
+                          borderRadius: '10px',
+                          padding: isDesktop ? '12px 14px' : '10px 12px',
+                        }}
+                      >
+                        <div
+                          style={{
+                            fontSize: isDesktop ? '13px' : '12px',
+                            fontWeight: '700',
+                            color: '#1b4332',
+                            marginBottom: '4px',
+                          }}
+                        >
+                          🐦 Common Birds in {stateInfoModal.state_name}
+                        </div>
+                        <p
+                          style={{
+                            margin: 0,
+                            fontSize: isDesktop ? '14px' : '13px',
+                            lineHeight: 1.5,
+                            color: '#334155',
+                          }}
+                        >
+                          {stateInfoModal.common_birds_summary}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
 
           {/*render small photo preview popup modal when 🖼️ button is clicked*/}
           {photoModalSighting && (

@@ -41,6 +41,30 @@ const upload = multer({
   },
 });
 
+// Normalize common Malaysian state aliases so geocoder labels match State_Bird_Info
+const MALAYSIA_STATE_ALIASES = {
+  penang: 'Pulau Pinang',
+  'pulau pinang': 'Pulau Pinang',
+  malacca: 'Melaka',
+  melaka: 'Melaka',
+  'kuala lumpur': 'Wilayah Persekutuan Kuala Lumpur',
+  'wp kuala lumpur': 'Wilayah Persekutuan Kuala Lumpur',
+  'wilayah persekutuan kuala lumpur': 'Wilayah Persekutuan Kuala Lumpur',
+  labuan: 'Wilayah Persekutuan Labuan',
+  'wp labuan': 'Wilayah Persekutuan Labuan',
+  'wilayah persekutuan labuan': 'Wilayah Persekutuan Labuan',
+  putrajaya: 'Wilayah Persekutuan Putrajaya',
+  'wp putrajaya': 'Wilayah Persekutuan Putrajaya',
+  'wilayah persekutuan putrajaya': 'Wilayah Persekutuan Putrajaya',
+};
+
+function normalizeMalaysiaState(rawState) {
+  const cleaned = String(rawState || '').trim();
+  if (!cleaned) return '';
+  const key = cleaned.toLowerCase();
+  return MALAYSIA_STATE_ALIASES[key] || cleaned;
+}
+
 // Upload and identify bird photo using ml-engine/predict.py
 app.post('/api/sightings/identify', upload.single('photo'), async (req, res) => {
   try {
@@ -306,6 +330,40 @@ app.post('/api/sightings', async (req, res) => {
   } catch (err) {
     console.error('Database error:', err);
     res.status(500).json({ error: 'Failed to save sighting to database.' });
+  }
+});
+
+// Fetch state-level avian summary for the map's (i) popup
+app.get('/api/state-info/:state_name', async (req, res) => {
+  try {
+    const decoded = decodeURIComponent(req.params.state_name || '').trim();
+    if (!decoded) {
+      return res.status(400).json({ error: 'State name is required.' });
+    }
+
+    const normalized = normalizeMalaysiaState(decoded);
+    const [rows] = await pool.query(
+      `
+      SELECT
+        state_name,
+        living_conditions_summary,
+        common_birds_summary,
+        updated_at
+      FROM State_Bird_Info
+      WHERE LOWER(state_name) = LOWER(?) OR LOWER(state_name) = LOWER(?)
+      LIMIT 1
+      `,
+      [normalized, decoded]
+    );
+
+    if (rows.length === 0) {
+      return res.status(404).json({ error: `No state bird info found for "${decoded}".` });
+    }
+
+    res.json(rows[0]);
+  } catch (err) {
+    console.error('State info query error:', err);
+    res.status(500).json({ error: 'Failed to load state bird info.' });
   }
 });
 
