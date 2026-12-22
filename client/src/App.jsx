@@ -296,8 +296,8 @@ function AppContent() {
           />
         </div>
 
-        {/* Keep the compass button anchored in the bottom-right corner */}
-        <MapView />
+        {/* Pass current user ID for community radar pin filtering */}
+        <MapView currentUserID={currentUserID} />
         {renderDexModal()}
       </div>
     );
@@ -342,8 +342,8 @@ function AppContent() {
         </div>
       </main>
 
-      {/* Keep the compass button anchored in the bottom-right corner */}
-      <MapView />
+      {/* Pass current user ID for community radar pin filtering */}
+      <MapView currentUserID={currentUserID} />
       {renderDexModal()}
     </div>
   );

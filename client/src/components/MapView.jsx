@@ -6,11 +6,12 @@ import { useAuth } from '../context/AuthContext';
 //set fallback coordinates if gps is blocked and base api path
 const DEFAULT_CENTER = [4.7706, 100.9415];
 const API_BASE_URL = '';
+const RADIUS_OPTIONS_KM = [2, 5, 15, 25];
 
-function MapView() {
+function MapView({ currentUserID: propUserId }) {
   //get logged-in user and jwt token from auth context
   const { user, token } = useAuth();
-  const currentUserId = user?.user_id ?? user?.id ?? null;
+  const currentUserId = propUserId ?? user?.user_id ?? user?.id ?? null;
 
   //track map overlay, bottom drawer height, user gps states, and desktop viewport
   const [isMapOpen, setIsMapOpen] = useState(false);
@@ -31,6 +32,11 @@ function MapView() {
   //track which sighting photo is open in the preview popup modal
   const [photoModalSighting, setPhotoModalSighting] = useState(null);
 
+  //track anonymous community radar sightings, visibility toggle, and scan radius
+  const [communitySightings, setCommunitySightings] = useState([]);
+  const [showCommunityRadar, setShowCommunityRadar] = useState(true);
+  const [radarRadiusKm, setRadarRadiusKm] = useState(5);
+
   //store mutable references for drag tracking, map instance, markers, and gps watcher
   const dragStartY = useRef(0);
   const dragStartHeight = useRef(240);
@@ -38,6 +44,8 @@ function MapView() {
   const mapInstanceRef = useRef(null);
   const userMarkerRef = useRef(null);
   const birdMarkerRef = useRef(null);
+  const communityLayerRef = useRef(null);
+  const radarCircleRef = useRef(null);
   const watchIdRef = useRef(null);
   const hasInitialCenterRef = useRef(false);
 
@@ -53,6 +61,15 @@ function MapView() {
     setSelectedSighting(null);
     setPhotoModalSighting(null);
   }, [currentUserId]);
+
+  //determine center coordinates for community radar radius filtering
+  const radarAnchorCoords = useMemo(() => {
+    if (userCoords) return userCoords;
+    if (sightings.length > 0) {
+      return [Number(sightings[0].latitude), Number(sightings[0].longitude)];
+    }
+    return DEFAULT_CENTER;
+  }, [userCoords, sightings]);
 
   //fetch user-specific sightings from backend whenever map overlay opens or user changes
   useEffect(() => {
@@ -99,6 +116,49 @@ function MapView() {
     };
   }, [isMapOpen, currentUserId, token]);
 
+  //fetch anonymous community sightings within selected radius around user anchor
+  useEffect(() => {
+    if (!isMapOpen || !showCommunityRadar) {
+      setCommunitySightings([]);
+      return;
+    }
+
+    if (!currentUserId) {
+      setCommunitySightings([]);
+      return;
+    }
+
+    let isCancelled = false;
+    const [anchorLat, anchorLng] = radarAnchorCoords;
+    const params = new URLSearchParams({
+      user_id: String(currentUserId),
+      lat: String(anchorLat),
+      lng: String(anchorLng),
+      radius_km: String(radarRadiusKm),
+    });
+
+    fetch(`${API_BASE_URL}/api/sightings/community?${params.toString()}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error(`Community radar error ${res.status}`);
+        return res.json();
+      })
+      .then((data) => {
+        if (isCancelled) return;
+        setCommunitySightings(Array.isArray(data) ? data : []);
+      })
+      .catch((err) => {
+        if (isCancelled) return;
+        console.error('Failed to fetch community sightings:', err);
+        setCommunitySightings([]);
+      });
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [isMapOpen, showCommunityRadar, currentUserId, token, radarAnchorCoords, radarRadiusKm]);
+
   //group flat sightings array by state and city for accordion list
   const groupedLocations = useMemo(() => {
     const groups = {};
@@ -141,6 +201,23 @@ function MapView() {
       iconSize: [32, 42],
       iconAnchor: [16, 40],
       popupAnchor: [0, -38],
+    });
+
+  //create green radar marker icon for anonymous community sightings
+  const createCommunityPinIcon = () =>
+    L.divIcon({
+      className: 'custom-community-pin',
+      html: `
+        <div style="display:flex;flex-direction:column;align-items:center;transform:translateY(-6px);">
+          <div style="width:28px;height:28px;border-radius:50%;background:#1b4332;border:2.5px dashed #a7e888;box-shadow:0 3px 10px rgba(27,67,50,0.45);display:flex;align-items:center;justify-content:center;font-size:14px;">
+            📡
+          </div>
+          <div style="width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:7px solid #1b4332;margin-top:-1px;"></div>
+        </div>
+      `,
+      iconSize: [28, 36],
+      iconAnchor: [14, 34],
+      popupAnchor: [0, -32],
     });
 
   //move user pin on map and optionally center camera
@@ -200,6 +277,55 @@ function MapView() {
     map.flyTo(coords, 16, { duration: 0.8 });
   }, [selectedSighting, isMapOpen]);
 
+  //render green radar boundary circle and anonymous community pins on map
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+
+    //clear previous radar circle and community marker layer
+    if (radarCircleRef.current) {
+      radarCircleRef.current.remove();
+      radarCircleRef.current = null;
+    }
+    if (communityLayerRef.current) {
+      communityLayerRef.current.clearLayers();
+    } else {
+      communityLayerRef.current = L.layerGroup().addTo(map);
+    }
+
+    if (!showCommunityRadar) return;
+
+    //draw dashed green circle matching the app theme around active scan center
+    radarCircleRef.current = L.circle(radarAnchorCoords, {
+      radius: radarRadiusKm * 1000,
+      color: '#2e7d32',
+      weight: 2,
+      dashArray: '6 6',
+      fillColor: '#68d354',
+      fillOpacity: 0.08,
+      interactive: false,
+    }).addTo(map);
+
+    //plot anonymous community markers showing only the bird species name
+    communitySightings.forEach((item) => {
+      const coords = [Number(item.latitude), Number(item.longitude)];
+      if (!Number.isFinite(coords[0]) || !Number.isFinite(coords[1])) return;
+
+      const marker = L.marker(coords, { icon: createCommunityPinIcon() });
+      marker.bindPopup(
+        `
+        <div style="font-family:sans-serif;min-width:130px;text-align:center;">
+          <div style="font-size:11px;font-weight:700;color:#2e7d32;text-transform:uppercase;letter-spacing:0.4px;">
+            Community Radar
+          </div>
+          <strong style="font-size:14px;color:#1b4332;">${item.common_name}</strong>
+        </div>
+      `
+      );
+      marker.addTo(communityLayerRef.current);
+    });
+  }, [communitySightings, showCommunityRadar, radarAnchorCoords, radarRadiusKm, isMapOpen]);
+
   //recenter map on user gps position when button is clicked
   const handleRecenter = () => {
     const map = mapInstanceRef.current;
@@ -247,6 +373,7 @@ function MapView() {
     ).addTo(map);
 
     mapInstanceRef.current = map;
+    communityLayerRef.current = L.layerGroup().addTo(map);
     //recalculate map dimensions after overlay renders
     setTimeout(() => map.invalidateSize(), 150);
 
@@ -287,6 +414,8 @@ function MapView() {
       mapInstanceRef.current = null;
       userMarkerRef.current = null;
       birdMarkerRef.current = null;
+      communityLayerRef.current = null;
+      radarCircleRef.current = null;
     };
   }, [isMapOpen]);
 
@@ -369,6 +498,71 @@ function MapView() {
               height: '100%',
             }}
           />
+
+          {/*render floating green-themed community radar toggle and radius filter pill*/}
+          <div
+            style={{
+              position: 'fixed',
+              top: isDesktop ? '20px' : '14px',
+              left: isDesktop ? '64px' : '54px',
+              backgroundColor: 'rgba(240, 253, 244, 0.96)',
+              border: '1.5px solid #95d5b2',
+              borderRadius: '999px',
+              padding: isDesktop ? '7px 12px' : '5px 9px',
+              boxShadow: '0 4px 14px rgba(27, 67, 50, 0.16)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: isDesktop ? '8px' : '6px',
+              zIndex: 1100,
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setShowCommunityRadar((prev) => !prev)}
+              style={{
+                border: 'none',
+                borderRadius: '999px',
+                padding: isDesktop ? '5px 12px' : '4px 9px',
+                backgroundColor: showCommunityRadar ? '#2e7d32' : '#d8f3dc',
+                color: showCommunityRadar ? '#ffffff' : '#1b4332',
+                fontWeight: '700',
+                fontSize: isDesktop ? '13.5px' : '11.5px',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '5px',
+              }}
+            >
+              <span>📡</span>
+              <span>
+                Radar {showCommunityRadar ? `(${communitySightings.length})` : 'Off'}
+              </span>
+            </button>
+
+            {showCommunityRadar && (
+              <select
+                aria-label="Community radar radius"
+                value={radarRadiusKm}
+                onChange={(e) => setRadarRadiusKm(Number(e.target.value))}
+                style={{
+                  border: '1px solid #95d5b2',
+                  borderRadius: '999px',
+                  padding: isDesktop ? '4px 10px' : '3px 7px',
+                  fontSize: isDesktop ? '13px' : '11.5px',
+                  fontWeight: '600',
+                  color: '#1b4332',
+                  backgroundColor: '#e8f5e9',
+                  cursor: 'pointer',
+                }}
+              >
+                {RADIUS_OPTIONS_KM.map((km) => (
+                  <option key={km} value={km}>
+                    {km} km
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
 
           {/*render draggable bottom sheet drawer*/}
           <div

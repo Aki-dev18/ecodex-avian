@@ -88,6 +88,83 @@ app.post('/api/sightings/identify', upload.single('photo'), async (req, res) => 
   }
 });
 
+// Fetch anonymous community sightings from other users within an optional radius
+app.get('/api/sightings/community', async (req, res) => {
+  try {
+    let tokenUserId = null;
+    const authHeader = req.headers.authorization;
+    if (authHeader?.startsWith('Bearer ') && process.env.JWT_SECRET) {
+      try {
+        const payload = jwt.verify(authHeader.slice(7), process.env.JWT_SECRET);
+        const subId = Number(payload?.sub ?? payload?.user_id);
+        if (Number.isInteger(subId) && subId > 0) {
+          tokenUserId = subId;
+        }
+      } catch {
+        return res.status(401).json({ error: 'Invalid or expired authentication token.' });
+      }
+    }
+
+    const queryUserId = Number(req.query.current_user_id ?? req.query.user_id);
+    const currentUserId =
+      tokenUserId ?? (Number.isInteger(queryUserId) && queryUserId > 0 ? queryUserId : 0);
+
+    const lat = Number(req.query.lat);
+    const lng = Number(req.query.lng);
+    const radiusKm = Math.min(Math.max(Number(req.query.radius_km) || 5, 0.5), 100);
+    const hasCoords = Number.isFinite(lat) && Number.isFinite(lng);
+
+    let distanceSelect = 'NULL AS distance_km';
+    let havingSql = '';
+    const params = [];
+
+    if (hasCoords) {
+      distanceSelect = `
+        (6371 * ACOS(
+          LEAST(1, GREATEST(-1,
+            COS(RADIANS(?)) * COS(RADIANS(s.latitude)) *
+            COS(RADIANS(s.longitude) - RADIANS(?)) +
+            SIN(RADIANS(?)) * SIN(RADIANS(s.latitude))
+          ))
+        )) AS distance_km
+      `;
+      params.push(lat, lng, lat);
+      havingSql = 'HAVING distance_km <= ?';
+    }
+
+    params.push(currentUserId);
+    if (hasCoords) {
+      params.push(radiusKm);
+    }
+
+    // Return only species and location fields so community pins stay anonymous
+    const [rows] = await pool.query(
+      `
+      SELECT
+        s.sighting_id,
+        sp.common_name,
+        s.latitude,
+        s.longitude,
+        s.city,
+        s.state,
+        ${distanceSelect}
+      FROM Sightings s
+      JOIN Species sp ON s.species_id = sp.species_id
+      WHERE s.user_id != ?
+      ${havingSql}
+      ORDER BY distance_km ASC
+      LIMIT 100
+      `,
+      params
+    );
+
+    res.json(rows);
+  } catch (err) {
+    console.error('Community sightings query error:', err);
+    res.status(500).json({ error: 'Failed to load community sightings.' });
+  }
+});
+
 app.get('/api/sightings', async (req, res) => {
   try {
     const userId = Number(req.query.user_id);
