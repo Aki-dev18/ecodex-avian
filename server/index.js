@@ -112,6 +112,55 @@ app.post('/api/sightings/identify', upload.single('photo'), async (req, res) => 
   }
 });
 
+// Fetch species details and Bird_Info depth card by common name
+app.get('/api/bird-info/:species_name', async (req, res) => {
+  try {
+    const speciesName = decodeURIComponent(req.params.species_name || '').trim();
+    if (!speciesName) {
+      return res.status(400).json({ error: 'Species name is required.' });
+    }
+
+    const [rows] = await pool.query(
+      `
+      SELECT
+        sp.species_id,
+        sp.common_name,
+        sp.scientific_name,
+        sp.conservation_status,
+        sp.description,
+        bi.etymology,
+        bi.living_conditions,
+        bi.common_states,
+        bi.conservation_notes
+      FROM Species sp
+      LEFT JOIN Bird_Info bi ON sp.species_id = bi.species_id
+      WHERE LOWER(sp.common_name) = LOWER(?)
+      LIMIT 1
+      `,
+      [speciesName]
+    );
+
+    if (rows.length === 0) {
+      return res.json({
+        found: false,
+        common_name: speciesName,
+        scientific_name: null,
+        conservation_status: null,
+        description: null,
+        etymology: null,
+        living_conditions: null,
+        common_states: null,
+        conservation_notes: null,
+      });
+    }
+
+    res.json({ found: true, ...rows[0] });
+  } catch (err) {
+    console.error('Bird info query error:', err);
+    res.status(500).json({ error: 'Failed to load bird info.' });
+  }
+});
+
 // Fetch anonymous community sightings from other users within an optional radius
 app.get('/api/sightings/community', async (req, res) => {
   try {
@@ -240,6 +289,7 @@ app.post('/api/sightings', async (req, res) => {
     longitude,
     city: bodyCity,
     state: bodyState,
+    observed_at,
   } = req.body;
 
   // Prefer authenticated user ID from Bearer token if provided
@@ -272,10 +322,25 @@ app.post('/api/sightings', async (req, res) => {
     return res.status(400).json({ error: 'Missing required sighting fields.' });
   }
 
-  let city = bodyCity || 'Unknown City';
-  let state = bodyState || 'Unknown State';
+  // Validate optional manual sighting date (YYYY-MM-DD or YYYY-MM-DD HH:MM:SS)
+  let normalizedObservedAt = null;
+  if (observed_at) {
+    const rawDate = String(observed_at).trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(rawDate)) {
+      normalizedObservedAt = `${rawDate} 12:00:00`;
+    } else if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2})?$/.test(rawDate)) {
+      const cleaned = rawDate.replace('T', ' ');
+      normalizedObservedAt = cleaned.length === 16 ? `${cleaned}:00` : cleaned;
+    } else {
+      return res.status(400).json({ error: 'Invalid observed_at date format.' });
+    }
+  }
 
-  if (!bodyCity || !bodyState) {
+  let city = bodyCity ? String(bodyCity).trim() : '';
+  let state = bodyState ? normalizeMalaysiaState(bodyState) : '';
+
+  // Only reverse-geocode missing city/state fields so manual selections are preserved
+  if (!city || !state) {
     try {
       const geoRes = await fetch(
         `https://nominatim.openstreetmap.org/reverse?format=json&lat=${encodeURIComponent(latitude)}&lon=${encodeURIComponent(longitude)}`,
@@ -284,11 +349,18 @@ app.post('/api/sightings', async (req, res) => {
       if (geoRes.ok) {
         const geo = await geoRes.json();
         const addr = geo.address || {};
-        city = addr.city || addr.town || addr.village || addr.county || city;
-        state = addr.state || state;
+        if (!city) {
+          city = addr.city || addr.town || addr.village || addr.county || '';
+        }
+        if (!state && addr.state) {
+          state = normalizeMalaysiaState(addr.state);
+        }
       }
     } catch {}
   }
+
+  city = city || 'Unknown City';
+  state = state || 'Unknown State';
 
   try {
     const [existing] = await pool.query(
@@ -314,9 +386,9 @@ app.post('/api/sightings', async (req, res) => {
     }
 
     const [result] = await pool.query(
-      `INSERT INTO Sightings (user_id, species_id, image_path, confidence_score, latitude, longitude, city, state)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [resolvedUserId, speciesId, image_path, confidence_score, latitude, longitude, city, state]
+      `INSERT INTO Sightings (user_id, species_id, image_path, confidence_score, latitude, longitude, city, state, observed_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))`,
+      [resolvedUserId, speciesId, image_path, confidence_score, latitude, longitude, city, state, normalizedObservedAt]
     );
 
     res.status(201).json({
@@ -326,6 +398,7 @@ app.post('/api/sightings', async (req, res) => {
       user_id: resolvedUserId,
       city,
       state,
+      observed_at: normalizedObservedAt,
     });
   } catch (err) {
     console.error('Database error:', err);
