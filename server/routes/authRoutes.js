@@ -46,6 +46,15 @@ router.post('/register', async (req, res) => {
       [cleanUsername, normalizedEmail, passwordHash]
     );
 
+    const newUserId = result.insertId;
+
+    await pool.execute(
+      `INSERT INTO User_XP (user_id, user_xp)
+       VALUES (?, 0)
+       ON DUPLICATE KEY UPDATE user_id = user_id`,
+      [newUserId]
+    );
+
     const user = {
       user_id: result.insertId,
       username: cleanUsername,
