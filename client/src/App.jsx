@@ -8,8 +8,58 @@ import MapView from './components/MapView';
 import logoImg from './assets/logo.jpeg';
 import './styles/auth.css';
 import './App.css';
+import QuestModal from './components/QuestModal';
 
-//pick random unique entries for daily/session discovery quests
+
+//Helper constants and function
+const API_BASE = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/+$/, '');
+
+function resolveSightingImageUrl(rawPath) {
+  if (!rawPath) return null;
+  const trimmed = String(rawPath).trim();
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  const normalized = trimmed.replace(/^\/+/, '');
+  if (normalized.startsWith('uploads/')) {
+    return `${API_BASE}/${normalized}`;
+  }
+  return `${API_BASE}/uploads/${normalized}`;
+}
+
+// 5 minutes cooldown
+const QUEST_COOLDOWN_MS = 5 * 60 * 1000; 
+
+const QUEST_CATALOG = [
+  { id: 'quiz', label: 'Bird Quiz (5 Qs)', xpReward: 10 },
+  { id: 'puzzle', label: '3×3 Jigsaw Puzzle', xpReward: 25 },
+  { id: 'puzzle_hard', label: '4×4 Sliding Puzzle', xpReward: 50 },
+];
+
+function shuffleQuests() {
+  return pickRandomUnique(QUEST_CATALOG, QUEST_CATALOG.length);
+}
+
+function getCooldownStorageKey(userId) {
+  return `ecodex_quest_cooldowns_${userId}`;
+}
+
+function loadCooldowns(userId) {
+  try {
+    const raw = localStorage.getItem(getCooldownStorageKey(userId));
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function formatRemainingTime(ms) {
+  const totalSec = Math.max(0, Math.ceil(ms / 1000));
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  return `${mins}:${String(secs).padStart(2, '0')}`;
+}
+
+//pick random unique entries for daily/session discovery milestone
 function pickRandomUnique(items, count) {
   if (!items || items.length === 0 || count <= 0) {
     return [];
@@ -22,11 +72,8 @@ function pickRandomUnique(items, count) {
   return copy.slice(0, Math.min(count, copy.length));
 }
 
-//compute badge tiers based on discovered species percentage
-function badgeTier(numberOfCatch, numberOfSpecies) {
-  const percent =
-    numberOfSpecies > 0 ? Math.round((numberOfCatch / numberOfSpecies) * 100) : 0;
-
+//compute badge tiers based on the experience points (XP) the user has
+function badgeTier(xp) {
   const tier0 = [
     {
       name: 'Novice Observer',
@@ -37,21 +84,22 @@ function badgeTier(numberOfCatch, numberOfSpecies) {
   ];
 
   const tiers = [
-    { threshold: 1, name: 'Trail Scout', description: 'Discover 1% of all bird species', rarity: 'Uncommon', image: '/tier1.png', lockedImage: '/tier1-locked.png' },
-    { threshold: 5, name: 'Canopy Watcher', description: 'Discover 5% of all bird species', rarity: 'Rare', image: '/tier2.png', lockedImage: '/tier2-locked.png' },
-    { threshold: 10, name: 'Habitat Tracker', description: 'Discover 10% of all bird species', rarity: 'Epic', image: '/tier3.png', lockedImage: '/tier3-locked.png' },
-    { threshold: 25, name: 'Species Archivist', description: 'Discover 25% of all bird species', rarity: 'Legendary', image: '/tier4.png', lockedImage: '/tier4-locked.png' },
-    { threshold: 50, name: 'Avian Warden', description: 'Discover 50% of all bird species', rarity: 'Mythic', image: '/tier5.png', lockedImage: '/tier5-locked.png' },
-    { threshold: 75, name: 'Master Chronicler', description: 'Discover 75% of all bird species', rarity: 'Exotic', image: '/tier6.png', lockedImage: '/tier6-locked.png' },
-    { threshold: 100, name: 'EcoDex Guardian', description: 'Discover 100% of all bird species', rarity: 'Transcendent', image: '/tier7.png', lockedImage: '/tier7-locked.png' },
+    { threshold: 100, name: 'Trail Scout', description: '100 XP to unlock', rarity: 'Uncommon', image: '/tier1.png', lockedImage: '/tier1-locked.png' },
+    { threshold: 250, name: 'Canopy Watcher', description: '250 XP to unlock', rarity: 'Rare', image: '/tier2.png', lockedImage: '/tier2-locked.png' },
+    { threshold: 500, name: 'Habitat Tracker', description: '500 XP to unlock', rarity: 'Epic', image: '/tier3.png', lockedImage: '/tier3-locked.png' },
+    { threshold: 750, name: 'Species Archivist', description: '750 XP to unlock', rarity: 'Legendary', image: '/tier4.png', lockedImage: '/tier4-locked.png' },
+    { threshold: 1000, name: 'Avian Warden', description: '1000 XP to unlock', rarity: 'Mythic', image: '/tier5.png', lockedImage: '/tier5-locked.png' },
+    { threshold: 2500, name: 'Master Chronicler', description: '2500 XP to unlock', rarity: 'Exotic', image: '/tier6.png', lockedImage: '/tier6-locked.png' },
+    { threshold: 5000, name: 'EcoDex Guardian', description: '5000 XP to unlock', rarity: 'Transcendent', image: '/tier7.png', lockedImage: '/tier7-locked.png' },
   ].map((t) =>
-    percent >= t.threshold
+    xp >= t.threshold
       ? [{ name: t.name, description: t.description, rarity: t.rarity, image: t.image }]
       : [{ name: 'Locked', description: t.description, rarity: '???', image: t.lockedImage }]
   );
 
   return [tier0, ...tiers];
 }
+
 
 function AppContent() {
   const { user, loading } = useAuth();
@@ -62,6 +110,7 @@ function AppContent() {
   const [isDexOpen, setIsDexOpen] = useState(false);
   const [species, setSpecies] = useState([]);
   const [userDex, setUserDex] = useState([]);
+  const [userXp, setUserXp] = useState(0);
 
   const currentUserID = user?.user_id ?? user?.id ?? 1;
 
@@ -72,23 +121,27 @@ function AppContent() {
 
     async function loadDexData() {
       try {
-        const [speciesRes, dexRes] = await Promise.all([
+        const [speciesRes, dexRes, xpRes] = await Promise.all([
           fetch('/api/species'),
           fetch(`/api/user_dex/${currentUserID}`),
+          fetch(`/api/user_xp/${currentUserID}`),
         ]);
 
-        if (!speciesRes.ok || !dexRes.ok) {
-          throw new Error(`API error: ${speciesRes.status} / ${dexRes.status}`);
+        if (!speciesRes.ok || !dexRes.ok || !xpRes.ok) {
+          throw new Error(`API error: ${speciesRes.status} / ${dexRes.status} / ${xpRes.status}`);
         }
 
-        const [speciesData, dexData] = await Promise.all([
+        const [speciesData, dexData, xpData] = await Promise.all([
           speciesRes.json(),
           dexRes.json(),
+          xpRes.json(),
         ]);
 
         if (!cancelled) {
           setSpecies(Array.isArray(speciesData) ? speciesData : []);
           setUserDex(Array.isArray(dexData) ? dexData : []);
+          const xpRow = Array.isArray(xpData) ? xpData[0] : xpData;
+          setUserXp(Number(xpRow?.userXP ?? xpRow?.userXp ?? xpRow?.user_xp ?? 0));
         }
       } catch (err) {
         if (!cancelled) {
@@ -103,14 +156,87 @@ function AppContent() {
     };
   }, [user, currentUserID]);
 
-  //close EcoDex popup on Escape key
+  
+const [questOrder, setQuestOrder] = useState(() => shuffleQuests());
+const [questCooldowns, setQuestCooldowns] = useState(() => loadCooldowns(currentUserID));
+const [activeQuest, setActiveQuest] = useState(null);
+const [now, setNow] = useState(() => Date.now());
+
+//close EcoDex popup on Escape key
   useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') setIsDexOpen(false);
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  const handleKeyDown = (e) => {
+    if (e.key !== 'Escape') return;
+    if (activeQuest) {
+      setActiveQuest(null);
+    } else {
+      setIsDexOpen(false);
+    }
+  };
+  window.addEventListener('keydown', handleKeyDown);
+  return () => window.removeEventListener('keydown', handleKeyDown);
+}, [activeQuest]);
+
+// Reload cooldowns if the logged-in user changes
+useEffect(() => {
+  setQuestCooldowns(loadCooldowns(currentUserID));
+}, [currentUserID]);
+
+// Reshuffle the order every time the EcoDex modal opens
+useEffect(() => {
+  if (isDexOpen) {
+    setQuestOrder(shuffleQuests());
+    setNow(Date.now());
+  }
+}, [isDexOpen]);
+
+// Tick once per second while modal is open so cooldown labels stay live
+useEffect(() => {
+  if (!isDexOpen) return;
+  const timer = setInterval(() => setNow(Date.now()), 1000);
+  return () => clearInterval(timer);
+}, [isDexOpen]);
+
+async function handleQuestComplete(questId, earnedXp = 0) {
+  const expiresAt = Date.now() + QUEST_COOLDOWN_MS;
+  const safeXp = Math.max(0, Math.round(Number(earnedXp) || 0));
+
+  setQuestCooldowns((prev) => {
+    const next = { ...prev, [questId]: expiresAt };
+    try {
+      localStorage.setItem(getCooldownStorageKey(currentUserID), JSON.stringify(next));
+    } catch {}
+    return next;
+  });
+
+  if (safeXp > 0) {
+    // Optimistic update so badges/XP counter respond immediately
+    setUserXp((prev) => prev + safeXp);
+
+    try {
+      const res = await fetch(`/api/user_xp/${encodeURIComponent(currentUserID)}/add`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          xpDelta: safeXp,
+          source: `quest:${questId}`,
+        }),
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        const serverXp = data?.userXP ?? data?.userXp ?? data?.user_xp;
+        if (typeof serverXp === 'number' && !Number.isNaN(serverXp)) {
+          setUserXp(serverXp);
+        }
+      }
+    } catch (err) {
+      console.error('Failed to persist quest XP:', err);
+    }
+  }
+
+  setActiveQuest(null);
+}
 
   const { caughtMap, questTargets, badge } = useMemo(() => {
     const validID = new Set(species.map((s) => s.speciesID ?? s.species_id));
@@ -135,9 +261,9 @@ function AppContent() {
     return {
       caughtMap: map,
       questTargets: pickRandomUnique(undiscovered, 3),
-      badge: badgeTier(map.size, species.length),
+      badge: badgeTier(userXp),
     };
-  }, [species, userDex]);
+  }, [species, userDex, userXp]);
 
   if (loading) {
     return (
@@ -165,8 +291,9 @@ function AppContent() {
       />
     );
   }
+  
 
-  //render EcoDex modal overlay (quests, badges, species grid)
+  //render EcoDex modal overlay (milestone, quests, badges, species grid)
   const renderDexModal = () =>
     isDexOpen && (
       <div
@@ -189,25 +316,50 @@ function AppContent() {
               &times;
             </button>
           </div>
-          <div className="dex-modal-body">
-            <div className="dex-quest">
+          <div className="dex-modal-body"> 
+            <div
+            className="dex-quest">
               <p>
-                <strong>Quests</strong>
+                <strong>Quest</strong>
+              </p>
+              <div className="quest-list">
+                {questOrder.map((quest) => {
+                  const expiresAt = Number(questCooldowns[quest.id] || 0);
+                  const remainingMs = expiresAt - now;
+                  const onCooldown = remainingMs > 0;
+
+                  return (
+                    <div key={quest.id} className="quest-card">
+                      <div>
+                        <strong>{quest.label}</strong> (+{quest.xpReward} XP)
+                      </div>
+                      <button
+                      type="button"
+                      disabled={onCooldown}
+                      onClick={() => setActiveQuest(quest)}
+                      >
+                        {onCooldown ? `Cooldown ${formatRemainingTime(remainingMs)}` : 'Start'}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="dex-milestone">
+              <p>
+                <strong>Milestone</strong>
               </p>
               <p>
-                Quest 1:{' '}
                 {questTargets[0]
                   ? `Find a ${questTargets[0].commonName ?? questTargets[0].common_name}`
                   : 'None available'}
               </p>
               <p>
-                Quest 2:{' '}
                 {questTargets[1]
                   ? `Find a ${questTargets[1].commonName ?? questTargets[1].common_name}`
                   : 'None available'}
               </p>
               <p>
-                Quest 3:{' '}
                 {questTargets[2]
                   ? `Find a ${questTargets[2].commonName ?? questTargets[2].common_name}`
                   : 'None available'}
@@ -215,7 +367,7 @@ function AppContent() {
             </div>
             <div className="dex-badge">
               <p>
-                <strong>Badges</strong>
+                <strong>Badges ({userXp} XP)</strong>
               </p>
               <div className="badge-grid">
                 {badge.map((tierBadge, index) => {
@@ -247,9 +399,22 @@ function AppContent() {
                 const caught = caughtMap.get(sid);
                 const firstCaught = caught?.firstCaught ?? caught?.first_caught;
                 const sightingCount = caught?.sightingCount ?? caught?.sighting_count ?? 0;
+                const caughtImage = caught?.imagePath ?? caught?.image_path;
+                const caughtImageUrl = caught ? resolveSightingImageUrl(caughtImage) : null;
 
                 return (
                   <div key={sid} className={`dex-card ${caught ? '' : 'locked'}`}>
+                    {caught && caughtImageUrl && (
+                      <img
+                      src={caughtImageUrl}
+                      alt={commonName}
+                      className="dex-card-image"
+                      loading="lazy"
+                      onError={(e) => {
+                        e.currentTarget.style.display = 'none';
+                      }}
+                    />
+                    )}
                     <div>
                       <strong>{caught ? commonName : '???'}</strong>
                     </div>
@@ -299,6 +464,15 @@ function AppContent() {
         {/* Pass current user ID for community radar pin filtering */}
         <MapView currentUserID={currentUserID} />
         {renderDexModal()}
+        <QuestModal
+        quest={activeQuest}
+        currentUserID={currentUserID}
+        username={user.username || user.email || 'Observer'}
+        species={species}
+        resolveSightingImageUrl={resolveSightingImageUrl}
+        onClose={() => setActiveQuest(null)}
+        onComplete={(questId, earnedXp) => handleQuestComplete(questId, earnedXp)}
+        />
       </div>
     );
   }
@@ -345,6 +519,15 @@ function AppContent() {
       {/* Pass current user ID for community radar pin filtering */}
       <MapView currentUserID={currentUserID} />
       {renderDexModal()}
+      <QuestModal
+      quest={activeQuest}
+      currentUserID={currentUserID}
+      username={user.username || user.email || 'Observer'}
+      species={species}
+      resolveSightingImageUrl={resolveSightingImageUrl}
+      onClose={() => setActiveQuest(null)}
+      onComplete={(questId, earnedXp) => handleQuestComplete(questId, earnedXp)}
+      />
     </div>
   );
 }
