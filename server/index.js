@@ -391,19 +391,79 @@ app.get('/api/user_dex/:user_id', async (req, res) => {
     const requestedId = Number(req.params.user_id);
     const [rows] = await pool.query(
       `SELECT
-        user_id AS userID,
-        species_id AS speciesID,
-        MIN(observed_at) AS firstCaught,
-        COUNT(*) AS sightingCount
-      FROM Sightings
-      WHERE user_id = ? AND species_id IS NOT NULL
-      GROUP BY user_id, species_id`,
+        s.user_id AS userID,
+        s.species_id AS speciesID,
+        MIN(s.observed_at) AS firstCaught,
+        COUNT(*) AS sightingCount,
+        (
+          SELECT s2.image_path
+          FROM Sightings s2
+          WHERE s2.user_id = s.user_id
+            AND s2.species_id = s.species_id
+            AND s2.image_path IS NOT NULL
+            AND s2.image_path != ''
+          ORDER BY s2.observed_at DESC, s2.sighting_id DESC
+          LIMIT 1
+        ) AS imagePath
+      FROM Sightings s
+      WHERE s.user_id = ? AND s.species_id IS NOT NULL
+      GROUP BY s.user_id, s.species_id`,
       [requestedId]
     );
     res.json(rows);
   } catch (err) {
     console.error('User dex query error:', err);
     res.status(500).json({ error: 'Failed to load user dex' });
+  }
+});
+
+app.get('/api/user_xp/:user_id', async (req, res) => {
+  try {
+    const requestedId = Number(req.params.user_id);
+    const [rows] = await pool.query(
+      `SELECT
+        user_id AS userID,
+        user_xp AS userXP
+      FROM User_XP
+      WHERE user_id = ?
+      GROUP BY user_id`,
+      [requestedId]
+    );
+    res.json(rows);
+  } catch (err) {
+    console.error('User XP query error:', err);
+    res.status(500).json({ error: 'Failed to load user XP' });
+  }
+});
+
+app.post('/api/user_xp/:userId/add', async (req, res) => {
+  const userId = Number(req.params.userId);
+  const xpDelta = Math.round(Number(req.body?.xpDelta));
+
+  if (!Number.isInteger(userId) || userId <= 0) {
+    return res.status(400).json({ error: 'Invalid user ID' });
+  }
+  if (!Number.isFinite(xpDelta) || xpDelta <= 0 || xpDelta > 500) {
+    return res.status(400).json({ error: 'Invalid XP delta' });
+  }
+
+  try {
+    await pool.query(
+      `INSERT INTO User_XP (user_id, user_xp)
+       VALUES (?, ?)
+       ON DUPLICATE KEY UPDATE user_xp = user_xp + VALUES(user_xp)`,
+      [userId, xpDelta]
+    );
+
+    const [rows] = await pool.query(
+      'SELECT user_xp AS userXP FROM User_XP WHERE user_id = ? LIMIT 1',
+      [userId]
+    );
+
+    return res.json({ userXP: Number(rows[0]?.userXP ?? 0) });
+  } catch (err) {
+    console.error('XP update failed:', err);
+    return res.status(500).json({ error: 'Failed to update XP' });
   }
 });
 
