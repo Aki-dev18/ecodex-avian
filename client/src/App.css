@@ -280,7 +280,7 @@
   color: #ffffff;
 }
 
-/* Quests section with clear separation before Badges */
+/* Quest section with clear separation before Milestone */
 .dex-quest {
   background: #eaf3ea;
   border: 1px solid #c6dac8;
@@ -295,6 +295,101 @@
 }
 
 .dex-quest p:last-child {
+  margin-bottom: 0;
+}
+
+.dex-quest {
+  margin-bottom: 1rem;
+}
+
+.quest-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.quest-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.quest-card button,
+.quest-runner button {
+  padding: 0.45rem 0.85rem;
+  border: none;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+  background: #2e7d32;
+  color: #fff;
+  white-space: nowrap;
+  transition: transform 0.12s ease, opacity 0.15s ease, background-color 0.15s ease;
+}
+
+.quest-card button:hover:not(:disabled),
+.quest-runner button:hover:not(:disabled) {
+  background: #388e3c;
+  transform: translateY(-1px);
+}
+
+.quest-card button:active:not(:disabled),
+.quest-runner button:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.quest-card button:disabled {
+  background: rgba(255, 255, 255, 0.14);
+  color: #388e3c;
+  cursor: not-allowed;
+  font-variant-numeric: tabular-nums;
+}
+
+.quest-runner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  padding: 0.75rem;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.2);
+}
+
+.quest-runner p {
+  width: 100%;
+  margin: 0 0 0.25rem;
+}
+
+.quest-runner button:last-child {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+}
+
+.quest-runner button:last-child:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+/* Milestone section with clear separation before Badges */
+.dex-milestone {
+  background: #eaf3ea;
+  border: 1px solid #c6dac8;
+  border-radius: 12px;
+  padding: 16px 20px;
+  margin-bottom: 32px;
+}
+
+.dex-milestone p {
+  margin: 0 0 8px;
+  line-height: 1.5;
+}
+
+.dex-milestone p:last-child {
   margin-bottom: 0;
 }
 
@@ -369,6 +464,15 @@
   border-style: dashed;
 }
 
+.dex-card img {
+  display: block;
+  width: 110px;
+  height: 110px;       /* tweak to taste, e.g. 84px–140px */
+  object-fit: cover;   /* crops cleanly instead of stretching */
+  border-radius: 6px;
+  margin-bottom: 8px;
+}
+
 /* Scale EcoDex floating button, modal, badges, and species cards up on laptop viewports */
 @media (min-width: 768px) {
   .dex-button {
@@ -426,5 +530,343 @@
     padding: 18px;
     font-size: 16px;
     line-height: 1.55;
+  }
+}
+
+.quest-modal-card {
+  max-width: 540px;
+}
+
+.quest-photo-preview {
+  display: block;
+  width: 100%;
+  max-height: 260px;
+  object-fit: cover;
+  border-radius: 10px;
+  margin-bottom: 0.75rem;
+}
+
+.quest-options-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.quest-option-btn.correct {
+  background: #2e7d32;
+}
+
+.quest-option-btn.wrong {
+  background: #b71c1c;
+}
+
+.puzzle-grid {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  max-width: 360px;
+  aspect-ratio: 1 / 1;
+  margin: 0 auto;
+}
+
+.puzzle-3x3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.puzzle-4x4 {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.puzzle-tile {
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 6px;
+  background-repeat: no-repeat;
+  cursor: pointer;
+  padding: 0;
+}
+
+.puzzle-tile.selected {
+  outline: 3px solid #ffd54f;
+}
+
+.puzzle-tile.blank {
+  background: rgba(0, 0, 0, 0.35);
+  cursor: default;
+}
+
+.quest-modal-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+/* QuestModal layout & framing */
+.quest-modal-card {
+  max-width: 560px;
+  width: min(94vw, 560px);
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.quest-modal-card .dex-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.quest-modal-card .dex-modal-header h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.quest-modal-card .dex-modal-body {
+  overflow-y: auto;
+  padding: 1rem 1.15rem 1.2rem;
+}
+
+/* Shared game panel */
+.quest-game-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.quest-game-panel > p {
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.4;
+}
+
+/* 5-question Bird Quiz */
+.quest-photo-preview {
+  display: block;
+  width: 100%;
+  max-height: 260px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(0, 0, 0, 0.25);
+}
+
+.quest-options-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem;
+}
+
+.quest-option-btn {
+  padding: 0.65rem 0.8rem;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.08);
+  color: inherit;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+  transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.quest-option-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.16);
+  transform: translateY(-1px);
+}
+
+.quest-option-btn:disabled {
+  cursor: default;
+}
+
+.quest-option-btn.correct {
+  background: #2e7d32;
+  border-color: #66bb6a;
+  color: #fff;
+}
+
+.quest-option-btn.wrong {
+  background: #b71c1c;
+  border-color: #ef5350;
+  color: #fff;
+}
+
+/* Puzzle toolbar & reference controls */
+.puzzle-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.puzzle-toolbar p {
+  margin: 0;
+  font-size: 0.92rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.puzzle-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.puzzle-toolbar-actions button {
+  padding: 0.35rem 0.65rem;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  color: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.puzzle-toolbar-actions button:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+/* Puzzle stage, grids & tiles */
+.puzzle-stage {
+  position: relative;
+  width: 100%;
+  max-width: 360px;
+  margin: 0 auto;
+}
+
+.puzzle-grid {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  padding: 4px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.puzzle-3x3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.puzzle-4x4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.puzzle-tile {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 6px;
+  background-repeat: no-repeat;
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 0.1s ease, border-color 0.12s ease;
+}
+
+.puzzle-tile:hover:not(.blank) {
+  border-color: rgba(255, 255, 255, 0.65);
+  transform: scale(0.985);
+}
+
+.puzzle-tile.selected {
+  outline: 3px solid #ffd54f;
+  outline-offset: -1px;
+  z-index: 2;
+}
+
+.puzzle-tile.blank {
+  background: rgba(0, 0, 0, 0.42);
+  border-style: dashed;
+  border-color: rgba(255, 255, 255, 0.2);
+  cursor: default;
+}
+
+.puzzle-tile-num {
+  position: absolute;
+  top: 3px;
+  left: 4px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.15;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.65);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Faint corner reference photo */
+.puzzle-reference-overlay {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  width: 96px;
+  height: 96px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  opacity: 1.00;
+  pointer-events: none;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  z-index: 3;
+}
+
+/* Bottom modal actions */
+.quest-modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.quest-modal-actions button {
+  padding: 0.48rem 0.9rem;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.12s ease;
+}
+
+.quest-modal-actions button:first-child {
+  border: none;
+  background: #2e7d32;
+  color: #fff;
+}
+
+.quest-modal-actions button:first-child:hover {
+  background: #388e3c;
+  transform: translateY(-1px);
+}
+
+.quest-modal-actions button:last-child {
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: transparent;
+  color: inherit;
+}
+
+.quest-modal-actions button:last-child:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+/* Mobile adjustments */
+@media (max-width: 520px) {
+  .quest-options-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .puzzle-reference-overlay {
+    width: 74px;
+    height: 74px;
   }
 }
