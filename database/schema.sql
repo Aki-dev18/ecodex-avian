@@ -63,3 +63,10 @@ CREATE TABLE IF NOT EXISTS State_Bird_Info (
     common_birds_summary TEXT,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 );
+
+-- Track user experience point XP
+CREATE TABLE IF NOT EXISTS User_XP (
+    user_id INT NOT NULL PRIMARY KEY,
+    user_xp INT NOT NULL DEFAULT 0,
+    FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+);
