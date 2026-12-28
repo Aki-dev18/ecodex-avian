@@ -34,6 +34,27 @@ function resolveSightingImageUrl(rawPath) {
   return `${QUEST_UPLOAD_PREFIX}/${encodeURIComponent(filenameOrUrl)}`;
 }
 
+//Milestone part
+const MILESTONE_XP_REWARD = 100;
+
+function getMilestoneTargetsKey(userId) {
+  return `ecodex_milestone_targets_${userId}`;
+}
+
+function getMilestoneClaimedKey(userId) {
+  return `ecodex_milestone_claimed_${userId}`;
+}
+
+function loadIdArray(storageKey) {
+  try {
+    const raw = localStorage.getItem(storageKey);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.map(Number).filter(Number.isFinite) : [];
+  } catch {
+    return [];
+  }
+}
+
 // 5 minutes cooldown
 const QUEST_COOLDOWN_MS = 5 * 60 * 1000; 
 
@@ -247,32 +268,142 @@ async function handleQuestComplete(questId, earnedXp = 0) {
   setActiveQuest(null);
 }
 
-  const { caughtMap, questTargets, badge } = useMemo(() => {
-    const validID = new Set(species.map((s) => s.speciesID ?? s.species_id));
-    const filteredDex =
-      validID.size > 0
-        ? userDex.filter((entry) => {
-            const sid = entry.speciesID ?? entry.species_id;
-            return sid != null && validID.has(sid);
-          })
-        : userDex;
+  const [milestoneTargetIds, setMilestoneTargetIds] = useState(() =>
+  loadIdArray(getMilestoneTargetsKey(currentUserID))
+  );
+  const [claimedMilestoneIds, setClaimedMilestoneIds] = useState(() =>
+  loadIdArray(getMilestoneClaimedKey(currentUserID))
+  );
+  const [claimingMilestoneId, setClaimingMilestoneId] = useState(null);
 
-    const map = new Map(
-      filteredDex
-        .map((entry) => [entry.speciesID ?? entry.species_id, entry])
-        .filter(([sid]) => sid != null)
-    );
+  useEffect(() => {
+  setMilestoneTargetIds(loadIdArray(getMilestoneTargetsKey(currentUserID)));
+  setClaimedMilestoneIds(loadIdArray(getMilestoneClaimedKey(currentUserID)));
+}, [currentUserID]);
 
-    const undiscovered = species.filter(
-      (sp) => !map.has(sp.speciesID ?? sp.species_id)
-    );
+async function handleClaimMilestone(speciesId) {
+  const sid = Number(speciesId);
+  if (!Number.isFinite(sid)) return;
+  if (claimingMilestoneId !== null || claimedMilestoneIds.includes(sid)) return;
 
-    return {
-      caughtMap: map,
-      questTargets: pickRandomUnique(undiscovered, 3),
-      badge: badgeTier(userXp),
-    };
-  }, [species, userDex, userXp]);
+  setClaimingMilestoneId(sid);
+  setUserXp((prev) => prev + MILESTONE_XP_REWARD);
+
+  const nextClaimed = [...claimedMilestoneIds, sid];
+  setClaimedMilestoneIds(nextClaimed);
+  try {
+    localStorage.setItem(getMilestoneClaimedKey(currentUserID), JSON.stringify(nextClaimed));
+  } catch {}
+
+  try {
+    const res = await fetch(`/api/user_xp/${encodeURIComponent(currentUserID)}/add`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({
+        xpDelta: MILESTONE_XP_REWARD,
+        source: `milestone:${sid}`,
+      }),
+    });
+
+    if (!res.ok) {
+      throw new Error(`Milestone XP error: ${res.status}`);
+    }
+
+    const data = await res.json();
+    const serverXp = data?.userXP ?? data?.userXp ?? data?.user_xp;
+    if (typeof serverXp === 'number' && !Number.isNaN(serverXp)) {
+      setUserXp(serverXp);
+    }
+
+    // Rotate this claimed target out of the locked list so a fresh undiscovered bird can fill its slot
+    const remainingTargets = milestoneTargetIds.filter((id) => id !== sid);
+    setMilestoneTargetIds(remainingTargets);
+    try {
+      localStorage.setItem(
+        getMilestoneTargetsKey(currentUserID),
+        JSON.stringify(remainingTargets)
+      );
+    } catch {}
+  } catch (err) {
+    console.error('Failed to claim milestone XP:', err);
+    // Roll back optimistic state on failure
+    setUserXp((prev) => Math.max(0, prev - MILESTONE_XP_REWARD));
+    setClaimedMilestoneIds(claimedMilestoneIds);
+    try {
+      localStorage.setItem(
+        getMilestoneClaimedKey(currentUserID),
+        JSON.stringify(claimedMilestoneIds)
+      );
+    } catch {}
+  } finally {
+    setClaimingMilestoneId(null);
+  }
+}
+
+const { caughtMap, questTargets, badge } = useMemo(() => {
+  const speciesById = new Map();
+  for (const sp of species) {
+    const sid = Number(sp.speciesID ?? sp.species_id);
+    if (Number.isFinite(sid)) speciesById.set(sid, sp);
+  }
+
+  const filteredDex =
+    speciesById.size > 0
+      ? userDex.filter((entry) => {
+          const sid = Number(entry.speciesID ?? entry.species_id);
+          return Number.isFinite(sid) && speciesById.has(sid);
+        })
+      : userDex;
+
+  const map = new Map(
+    filteredDex
+      .map((entry) => [Number(entry.speciesID ?? entry.species_id), entry])
+      .filter(([sid]) => Number.isFinite(sid))
+  );
+
+  const claimedSet = new Set(claimedMilestoneIds);
+  const targets = [];
+  const usedIds = new Set();
+
+  // Keep existing locked targets (including ones just caught so user can claim)
+  for (const id of milestoneTargetIds) {
+    const sp = speciesById.get(id);
+    if (sp && !claimedSet.has(id) && !usedIds.has(id)) {
+      targets.push(sp);
+      usedIds.add(id);
+      if (targets.length === 3) break;
+    }
+  }
+
+  // Fill remaining slots from undiscovered species
+  if (targets.length < 3) {
+    const undiscovered = species.filter((sp) => {
+      const sid = Number(sp.speciesID ?? sp.species_id);
+      return Number.isFinite(sid) && !map.has(sid) && !claimedSet.has(sid) && !usedIds.has(sid);
+    });
+    for (const sp of pickRandomUnique(undiscovered, 3 - targets.length)) {
+      targets.push(sp);
+    }
+  }
+
+  return {
+    caughtMap: map,
+    questTargets: targets,
+    badge: badgeTier(userXp),
+  };
+}, [species, userDex, userXp, milestoneTargetIds, claimedMilestoneIds]);
+
+useEffect(() => {
+  if (!user || !species.length) return;
+  const ids = questTargets
+    .map((sp) => Number(sp.speciesID ?? sp.species_id))
+    .filter(Number.isFinite);
+  if (!ids.length) return;
+  try {
+    localStorage.setItem(getMilestoneTargetsKey(currentUserID), JSON.stringify(ids));
+  } catch {}
+}, [user, species.length, questTargets, currentUserID]);
 
   if (loading) {
     return (
@@ -281,6 +412,7 @@ async function handleQuestComplete(questId, earnedXp = 0) {
       </div>
     );
   }
+  
 
   // Separate Login / Register view when logged out
   if (!user) {
@@ -358,21 +490,36 @@ async function handleQuestComplete(questId, earnedXp = 0) {
               <p>
                 <strong>Milestone</strong>
               </p>
-              <p>
-                {questTargets[0]
-                  ? `Find a ${questTargets[0].commonName ?? questTargets[0].common_name}`
-                  : 'None available'}
-              </p>
-              <p>
-                {questTargets[1]
-                  ? `Find a ${questTargets[1].commonName ?? questTargets[1].common_name}`
-                  : 'None available'}
-              </p>
-              <p>
-                {questTargets[2]
-                  ? `Find a ${questTargets[2].commonName ?? questTargets[2].common_name}`
-                  : 'None available'}
-              </p>
+              {questTargets.length === 0 ? (
+              <p>None available</p>
+              ) : (
+              questTargets.map((target) => {
+              const sid = Number(target.speciesID ?? target.species_id);
+              const name = target.commonName ?? target.common_name;
+              const isCaught = caughtMap.has(sid);
+              const isClaimed = claimedMilestoneIds.includes(sid);
+              const isClaiming = claimingMilestoneId === sid;
+
+              return (
+              <div key={sid} className="milestone-row">
+                <span>
+                  Find a {name} (+{MILESTONE_XP_REWARD} XP)
+                </span>
+                {isClaimed ? (
+                <span>Claimed</span>
+                ) : (
+                <button
+                type="button"
+                disabled={!isCaught || isClaiming}
+                onClick={() => handleClaimMilestone(sid)}
+                >
+                {isClaiming ? 'Claiming...' : isCaught ? 'Claim +100 XP' : 'Undiscovered'}
+                </button>
+                )}
+              </div>
+              );
+              })
+              )}
             </div>
             <div className="dex-badge">
               <p>
