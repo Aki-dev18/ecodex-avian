@@ -12,17 +12,26 @@ import QuestModal from './components/QuestModal';
 
 
 //Helper constants and function
-const API_BASE = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/+$/, '');
 
-function resolveSightingImageUrl(rawPath) {
+const QUEST_UPLOAD_PREFIX = '/quest-uploads';
+
+function extractUploadFilename(rawPath) {
   if (!rawPath) return null;
   const trimmed = String(rawPath).trim();
   if (/^https?:\/\//i.test(trimmed)) return trimmed;
-  const normalized = trimmed.replace(/^\/+/, '');
-  if (normalized.startsWith('uploads/')) {
-    return `${API_BASE}/${normalized}`;
-  }
-  return `${API_BASE}/uploads/${normalized}`;
+
+  const withoutQuery = trimmed.split(/[?#]/)[0];
+  const normalized = withoutQuery.replace(/\\/g, '/').replace(/^\/+/, '');
+  const parts = normalized.split('/').filter(Boolean);
+  return parts.length ? parts[parts.length - 1] : null;
+}
+
+function resolveSightingImageUrl(rawPath) {
+  const filenameOrUrl = extractUploadFilename(rawPath);
+  if (!filenameOrUrl) return null;
+  if (/^https?:\/\//i.test(filenameOrUrl)) return filenameOrUrl;
+
+  return `${QUEST_UPLOAD_PREFIX}/${encodeURIComponent(filenameOrUrl)}`;
 }
 
 // 5 minutes cooldown
