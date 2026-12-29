@@ -11,6 +11,7 @@ const pool = mysql.createPool({
   allowPublicKeyRetrieval: true,
   waitForConnections: true,
   connectionLimit: 10,
+  allowPublicKeyRetrieval: true,
 });
 
 export default pool;

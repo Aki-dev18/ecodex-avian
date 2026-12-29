@@ -11,12 +11,12 @@ export default defineConfig({
     //forward /api and /uploads requests to express backend on port 5000
     proxy: {
       '/api': {
-        target: 'http://127.0.0.1:5000',
+        target: 'http://127.0.0.1:5001',
         //adjust request origin header to match backend target
         changeOrigin: true,
       },
       '/uploads': {
-        target: 'http://127.0.0.1:5000',
+        target: 'http://127.0.0.1:5001',
         //forward uploaded bird images from express static folder
         changeOrigin: true,
       },
