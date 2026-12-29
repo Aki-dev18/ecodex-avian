@@ -4,10 +4,11 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "npm run sync:uploads && vite",
     "build": "vite build",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "sync:uploads": "node ../scripts/sync-uploads.mjs"
   },
   "dependencies": {
     "leaflet": "^1.9.4",

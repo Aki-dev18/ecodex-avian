@@ -365,7 +365,13 @@ body {
   border-radius: 8px;
   padding: 7px 14px;
   font-size: 0.85rem;
-  font-weight:}
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.profile-shell button.btn-ghost:hover {
+  background: #f9fafb;
+}
 
   /* Fix Avatar Picker spacing & white circular buttons */
 .profile-shell .avatar-picker-row {
@@ -531,4 +537,179 @@ body {
   justify-content: flex-end;
   gap: 10px;
   margin-top: 12px;
+}
+
+/* Split-leaf background + white center column for LoginPage */
+.auth-page {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) minmax(360px, 640px) minmax(120px, 1fr);
+  background: url('../assets/loginbg.jpg') center / cover no-repeat;
+  font-family: system-ui, -apple-system, sans-serif;
+}
+
+.auth-center-panel {
+  grid-column: 2;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 2.5rem 2rem;
+  box-shadow: 0 0 40px rgba(0, 0, 0, 0.18);
+}
+
+.login-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1.5rem;
+}
+
+.login-logo {
+  width: 72px;
+  height: 72px;
+  border-radius: 12px;
+  object-fit: cover;
+}
+
+.login-title {
+  margin: 0;
+  font-size: 2rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+@media (max-width: 768px) {
+  .auth-page {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.5rem 1rem;
+  }
+
+  .auth-center-panel {
+    width: 100%;
+    max-width: 420px;
+    border-radius: 20px;
+    padding: 2rem 1.25rem;
+  }
+
+  .auth-card {
+    box-shadow: none;
+    padding: 0.5rem 0 0 0;
+  }
+}
+
+/* Main dashboard center column & top-right white profile button */
+.home-center-panel {
+  justify-content: center;
+  padding-top: 2.5rem;
+}
+
+/* Pin the white profile button to the top-right of the viewport */
+.home-topbar {
+  position: fixed;
+  top: 1.25rem;
+  right: 1.5rem;
+  z-index: 1000;
+}
+
+.home-profile-btn {
+  padding: 0.45rem 1rem;
+  border-radius: 8px;
+  border: 1px solid #d1d5db;
+  background-color: #ffffff;
+  color: #1f2937;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+  transition: border-color 0.2s, background-color 0.2s;
+}
+
+.home-profile-btn:hover {
+  border-color: #2e7d32;
+  background-color: #f4f7f5;
+}
+
+/* Side-by-side green action buttons inside BirdUpload */
+.upload-btn-row {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  margin-bottom: 12px;
+}
+
+.upload-action-btn {
+  flex: 1;
+  margin-top: 0;
+  white-space: nowrap;
+}
+
+/* Remove nested grey wrapper and enlarge the card on ProfilePage */
+.profile-center-panel .auth-container {
+  min-height: auto;
+  width: 100%;
+  padding: 0;
+  background-color: transparent;
+}
+
+.profile-center-panel .auth-card {
+  max-width: 480px;
+  padding: 40px;
+}
+
+/* Scale centered brand, buttons, and topbar pills up on desktop to match the Canva reference */
+@media (min-width: 769px) {
+  .auth-page {
+    grid-template-columns: minmax(120px, 1fr) minmax(520px, 760px) minmax(120px, 1fr);
+  }
+
+  .login-logo {
+    width: 112px;
+    height: 112px;
+    border-radius: 18px;
+  }
+
+  .login-title {
+    font-size: 2.5rem;
+  }
+
+  .auth-subtitle {
+    font-size: 1.05rem;
+  }
+
+  .home-topbar {
+    top: 1.5rem;
+    right: 2rem;
+    display: flex;
+    gap: 10px;
+  }
+
+  .home-profile-btn {
+    padding: 0.65rem 1.2rem;
+    font-size: 1rem;
+  }
+
+  .upload-action-btn {
+    padding: 14px 20px;
+    font-size: 1.05rem;
+  }
+
+  .auth-card {
+    max-width: 460px;
+    padding: 38px;
+  }
+
+  .auth-form input {
+    padding: 12px 14px;
+    font-size: 1rem;
+  }
+
+  .auth-button {
+    padding: 13px 16px;
+    font-size: 1.05rem;
+  }
 }
