@@ -98,14 +98,17 @@ export function AuthProvider({ children }) {
   }
 
   // 6. Update Profile action -> calls PUT /api/auth/me
-  async function updateProfile(newUsername) {
+  async function updateProfile(newUsername, sharePublicMap) {
     const res = await fetch('/api/auth/me', {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${token}`, // Hand the wristband to the bouncer
       },
-      body: JSON.stringify({ username: newUsername }),
+      body: JSON.stringify({
+        username: newUsername,
+        share_public_map: sharePublicMap,
+      }),
     });
 
     const data = await res.json();
@@ -117,6 +120,43 @@ export function AuthProvider({ children }) {
     return data.user;
   }
 
+  // 6b. Change Password action -> calls PUT /api/auth/password
+  async function changePassword(currentPassword, newPassword) {
+    const res = await fetch('/api/auth/password', {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ currentPassword, newPassword }),
+    });
+
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || 'Failed to update password.');
+    }
+
+    return data.message;
+  }
+
+  // 6c. Delete Account action -> calls DELETE /api/auth/me
+  async function deleteAccount() {
+    const res = await fetch('/api/auth/me', {
+      method: 'DELETE',
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || 'Failed to delete account.');
+    }
+
+    saveToken(null);
+    setUser(null);
+  }
+
   // 7. Logout action -> simply throw the wristband away
   function logout() {
     saveToken(null);
@@ -126,7 +166,17 @@ export function AuthProvider({ children }) {
   // Share everything with any component wrapped inside <AuthProvider>
   return (
     <AuthContext.Provider
-      value={{ user, token, loading, register, login, updateProfile, logout }}
+      value={{
+        user,
+        token,
+        loading,
+        register,
+        login,
+        updateProfile,
+        changePassword,
+        deleteAccount,
+        logout,
+      }}
     >
       {children}
     </AuthContext.Provider>
